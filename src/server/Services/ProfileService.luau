@@ -29,6 +29,19 @@ local function tryGetStore(name)
 	return store
 end
 
+-- В Studio у опубликованного плейса DataStore отвечает 403, пока в настройках
+-- игры не включён доступ к API. Это не повод выкидывать тестера: работаем
+-- без сохранений, как в неопубликованном файле.
+local function isStudioApiDenied(err)
+	if not RunService:IsStudio() then
+		return false
+	end
+	local text = tostring(err)
+	return string.find(text, "StudioAccessToApisNotAllowed", 1, true) ~= nil
+		or string.find(text, "API access", 1, true) ~= nil
+		or string.find(text, "403", 1, true) ~= nil
+end
+
 local function retry(attempts, fn)
 	local lastError
 	for attempt = 1, attempts or 3 do
@@ -37,11 +50,24 @@ local function retry(attempts, fn)
 			return true, result
 		end
 		lastError = result
+		-- Отказ доступа к API в Studio не пройдёт от повтора: не ждём зря.
+		if isStudioApiDenied(result) then
+			break
+		end
 		if attempt < (attempts or 3) then
 			task.wait(2 ^ (attempt - 1))
 		end
 	end
 	return false, lastError
+end
+
+function ProfileService:_goOffline(reason)
+	if self.store or self.lockStore then
+		warn("[ProfileService] Studio без доступа к API: профили не сохраняются. "
+			.. "Включите Game Settings → Security → Enable Studio Access to API Services. (" .. tostring(reason) .. ")")
+	end
+	self.store = nil
+	self.lockStore = nil
 end
 
 function ProfileService.new()
@@ -86,8 +112,17 @@ function ProfileService:_acquireLock(userId)
 	end)
 
 	if not ok then
+		if isStudioApiDenied(result) then
+			self:_goOffline(result)
+			return true
+		end
 		warn("[ProfileService] lock не получен для " .. tostring(userId) .. ": " .. tostring(result))
-		return false
+		return false, "LockFailed"
+	end
+	-- Если lock живой и чужой, UpdateAsync ничего не пишет и возвращает текущий
+	-- (чужой) lock: раньше это ошибочно считалось успехом.
+	if type(result) ~= "table" or tostring(result.JobId) ~= self.jobId then
+		return false, "SessionLocked"
 	end
 	self.locks[userId] = true
 	return true
@@ -113,8 +148,9 @@ function ProfileService:LoadAsync(player)
 	end
 
 	local userId = player.UserId
-	if not self:_acquireLock(userId) then
-		return nil, "SessionLocked"
+	local locked, lockError = self:_acquireLock(userId)
+	if not locked then
+		return nil, lockError or "SessionLocked"
 	end
 
 	local raw
@@ -122,12 +158,15 @@ function ProfileService:LoadAsync(player)
 		local ok, result = retry(WorldConfig.Server.SaveRetries, function()
 			return self.store:GetAsync(profileKey(userId))
 		end)
-		if not ok then
+		if not ok and isStudioApiDenied(result) then
+			self:_goOffline(result)
+		elseif not ok then
 			warn("[ProfileService] чтение профиля не удалось: " .. tostring(result))
 			self:_releaseLock(userId)
 			return nil, "LoadFailed"
+		else
+			raw = result
 		end
-		raw = result
 	end
 
 	local corruptedBackup

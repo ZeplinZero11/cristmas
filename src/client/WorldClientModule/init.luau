@@ -695,6 +695,13 @@ function Client.RefreshRegions()
 		local ok, result = pcall(function()
 			return remote:InvokeServer()
 		end)
+		-- Профиль ещё грузится на сервере (или запрос слишком частый):
+		-- пока экран загрузки открыт, просто спрашиваем ещё раз.
+		if ok and type(result) == "table" and not result.Ok and not Client.state.ready
+			and (result.Reason == "ProfileNotLoaded" or result.Reason == "RateLimited") then
+			task.delay(1, Client.RefreshRegions)
+			return
+		end
 		if not ok or type(result) ~= "table" or not result.Ok then
 			if ui.push then
 				ui.push("Не удалось получить список регионов", "Error")
