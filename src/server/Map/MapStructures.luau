@@ -40,11 +40,14 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 	MapKit.tag(model, { MapKit.Tags.Building, MapKit.Tags.Decoration })
 
 	local tilt = random:NextNumber(-1.5, 1.5)
+	-- Все детали фасада ставятся в системе координат повёрнутого корпуса:
+	-- раньше окна, дверь и гирлянда не учитывали поворот и висели у стены.
+	local frame = CFrame.new(position) * CFrame.Angles(0, math.rad(tilt), 0)
 
 	MapKit.part(model, {
 		Name = "Body",
 		Size = Vector3.new(width, height, depth),
-		CFrame = CFrame.new(position + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, math.rad(tilt), 0),
+		CFrame = frame * CFrame.new(0, height / 2, 0),
 		Material = Enum.Material.WoodPlanks,
 		Color = baseColor,
 	})
@@ -61,7 +64,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 	MapKit.part(model, {
 		Name = "Patch",
 		Size = Vector3.new(width * 0.4, height * 0.28, 0.6),
-		CFrame = CFrame.new(position + Vector3.new(width * 0.12, height * 0.6, depth / 2 + 0.2)),
+		CFrame = frame * CFrame.new(width * 0.12, height * 0.6, depth / 2 + 0.2),
 		Material = Enum.Material.Wood,
 		Color = baseColor:Lerp(Color3.new(1, 1, 1), 0.18),
 		CanCollide = false,
@@ -71,7 +74,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 	MapKit.part(model, {
 		Name = "RoofSnow",
 		Size = Vector3.new(width + 3, 2, depth + 3),
-		CFrame = CFrame.new(position + Vector3.new(0, height + 1, 0)) * CFrame.Angles(math.rad(random:NextNumber(-2, 2)), 0, math.rad(random:NextNumber(-2, 2))),
+		CFrame = frame * CFrame.new(0, height + 1, 0) * CFrame.Angles(math.rad(random:NextNumber(-2, 2)), 0, math.rad(random:NextNumber(-2, 2))),
 		Material = Enum.Material.Snow,
 		Color = P.snow,
 		CanCollide = false,
@@ -83,7 +86,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 		local window = MapKit.part(model, {
 			Name = "Window" .. windowIndex,
 			Size = Vector3.new(3.2, 4, 0.5),
-			CFrame = CFrame.new(position + Vector3.new(-width * 0.28 + (windowIndex - 1) * width * 0.28, height * 0.55, depth / 2 + 0.35)),
+			CFrame = frame * CFrame.new(-width * 0.28 + (windowIndex - 1) * width * 0.28, height * 0.55, depth / 2 + 0.2),
 			Material = isLit and Enum.Material.Neon or Enum.Material.Glass,
 			Color = isLit and P.warm or Color3.fromRGB(70, 84, 104),
 			Transparency = isLit and 0.1 or 0.45,
@@ -98,7 +101,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 	MapKit.part(model, {
 		Name = "Door",
 		Size = Vector3.new(5, 9, 0.6),
-		CFrame = CFrame.new(position + Vector3.new(0, 4.5, depth / 2 + 0.4)),
+		CFrame = frame * CFrame.new(0, 4.5, depth / 2 + 0.25),
 		Material = Enum.Material.Wood,
 		Color = P.woodDark,
 		CanCollide = false,
@@ -108,7 +111,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 		Name = "Wreath",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.6, 3.4, 3.4),
-		CFrame = CFrame.new(position + Vector3.new(0, 8.6, depth / 2 + 0.8)) * CFrame.Angles(0, math.rad(90), 0),
+		CFrame = frame * CFrame.new(0, 8.6, depth / 2 + 0.8) * CFrame.Angles(0, math.rad(90), 0),
 		Material = Enum.Material.Grass,
 		Color = P.fir,
 		CanCollide = false,
@@ -122,7 +125,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 			Name = "Garland",
 			Shape = Enum.PartType.Ball,
 			Size = Vector3.new(0.9, 0.9, 0.9),
-			CFrame = CFrame.new(position + Vector3.new(-width / 2 + t * width, height + 1.6 - sag, depth / 2 + 0.5)),
+			CFrame = frame * CFrame.new(-width / 2 + t * width, height + 1.6 - sag, depth / 2 + 0.5),
 			Material = Enum.Material.Neon,
 			Color = bulbIndex % 2 == 0 and P.ruby or P.gold,
 			CanCollide = false,
@@ -134,7 +137,7 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 		local chimney = MapKit.part(model, {
 			Name = "Chimney",
 			Size = Vector3.new(2.6, 7, 2.6),
-			CFrame = CFrame.new(position + Vector3.new(width * 0.3, height + 4, -depth * 0.22)),
+			CFrame = frame * CFrame.new(width * 0.3, height + 4, -depth * 0.22),
 			Material = Enum.Material.Brick,
 			Color = P.woodDark,
 		})
@@ -179,11 +182,13 @@ function MapStructures.tent(parent, regionId, position, index, zone)
 		})
 	end
 
-	-- Навес с наклоном: задняя сторона выше передней.
+	-- Навес с наклоном: задняя сторона (стойки 12) выше передней (стойки 9).
+	-- Прежний угол -9° наклонял его наоборот: передние стойки не доставали
+	-- до навеса, а задние протыкали его насквозь.
 	MapKit.part(model, {
 		Name = "Awning",
 		Size = Vector3.new(16, 0.5, 14),
-		CFrame = CFrame.new(position + Vector3.new(0, 11, 0)) * CFrame.Angles(math.rad(-9), 0, 0),
+		CFrame = CFrame.new(position + Vector3.new(0, 10.75, 0)) * CFrame.Angles(math.atan(3 / 14), 0, 0),
 		Material = Enum.Material.Fabric,
 		Color = P.ruby,
 	})
@@ -193,7 +198,7 @@ function MapStructures.tent(parent, regionId, position, index, zone)
 		MapKit.part(model, {
 			Name = "Stripe",
 			Size = Vector3.new(3.2, 0.7, 0.7),
-			CFrame = CFrame.new(position + Vector3.new(-6 + (stripeIndex - 1) * 4, 10.2, 7)),
+			CFrame = CFrame.new(position + Vector3.new(-6 + (stripeIndex - 1) * 4, 8.75, 6.85)),
 			Material = Enum.Material.Fabric,
 			Color = P.cream,
 			CanCollide = false,
@@ -228,7 +233,7 @@ end
 
 -- Станция перехода: тип зависит от региона (сани, арка, вокзал, терминал).
 -- Все данные доступа — атрибуты. Направления добавляет сервер из RegionConfig.
-function MapStructures.travelStation(parent, regionId, position, stationName, stationType, definition)
+function MapStructures.travelStation(parent, regionId, position, stationName, stationType, definition, facing)
 	local model = MapKit.model(parent, stationName or "TravelStation", {
 		RegionId = regionId,
 		ZoneId = "TravelStation",
@@ -242,23 +247,47 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 
 	local accent = (definition and definition.Palette and definition.Palette.accent) or P.gold
 
-	-- Подиум станции.
+	-- Станция смотрит «лицом» (-Z локально) к центру карты или в заданную сторону,
+	-- поэтому все детали задаются в локальных координатах станции.
+	local lookTarget
+	if typeof(facing) == "Vector3" then
+		lookTarget = position + Vector3.new(facing.X, 0, facing.Z)
+	else
+		lookTarget = Vector3.new(0, position.Y, 0)
+	end
+	if (lookTarget - position).Magnitude < 0.1 then
+		lookTarget = position + Vector3.new(0, 0, -1)
+	end
+	local base = CFrame.lookAt(position, Vector3.new(lookTarget.X, position.Y, lookTarget.Z))
+	local function at(x, y, z)
+		return base * CFrame.new(x, y, z)
+	end
+
+	-- Подиум станции: невысокая ступень, на которую игрок заходит без прыжка.
+	local PLATFORM_HEIGHT = 1
+	local PLATFORM_RADIUS = 16
+	local top = PLATFORM_HEIGHT
 	MapKit.part(model, {
 		Name = "Platform",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1.6, 40, 40),
-		CFrame = CFrame.new(position + Vector3.new(0, 0.8, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Size = Vector3.new(PLATFORM_HEIGHT, PLATFORM_RADIUS * 2, PLATFORM_RADIUS * 2),
+		CFrame = at(0, PLATFORM_HEIGHT / 2, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		Material = Enum.Material.Marble,
 		Color = P.marble,
 	})
+
+	-- Полотно портала стоит в задней части подиума, между опорами.
+	local fieldZ = 5
+	local fieldBottom = top + 0.1
+	local fieldHeight = 14
 
 	if stationType == "IceArch" then
 		-- Ледяная арка: две ледяные стойки и перекладина.
 		for _, side in ipairs({ -1, 1 }) do
 			MapKit.part(model, {
 				Name = "IceColumn",
-				Size = Vector3.new(4, 26, 4),
-				CFrame = CFrame.new(position + Vector3.new(side * 9, 14, 0)),
+				Size = Vector3.new(4, 22, 4),
+				CFrame = at(side * 10, top + 11, fieldZ),
 				Material = Enum.Material.Ice,
 				Color = P.ice,
 				Transparency = 0.15,
@@ -266,34 +295,43 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 		end
 		MapKit.part(model, {
 			Name = "IceBeam",
-			Size = Vector3.new(22, 3, 4),
-			CFrame = CFrame.new(position + Vector3.new(0, 28, 0)),
+			Size = Vector3.new(24, 3, 4),
+			CFrame = at(0, top + 23.5, fieldZ),
 			Material = Enum.Material.Ice,
 			Color = P.ice,
 			Transparency = 0.15,
 		})
+		fieldHeight = 21.6
 	elseif stationType == "RailTerminal" then
 		-- Вокзал подарочных поездов: навес, рельсы, семафор.
 		MapKit.part(model, {
 			Name = "Canopy",
-			Size = Vector3.new(34, 1, 18),
-			CFrame = CFrame.new(position + Vector3.new(0, 12, 0)),
+			Size = Vector3.new(30, 1, 18),
+			CFrame = at(0, top + 16.5, 0),
 			Material = Enum.Material.Metal,
 			Color = P.brass,
 		})
 		for _, side in ipairs({ -1, 1 }) do
 			MapKit.part(model, {
+				Name = "CanopyPost",
+				Size = Vector3.new(1, 16, 1),
+				CFrame = at(side * 14, top + 8, 8),
+				Material = Enum.Material.Metal,
+				Color = P.woodDark,
+			})
+			MapKit.part(model, {
 				Name = "RailTrack",
-				Size = Vector3.new(34, 0.4, 1),
-				CFrame = CFrame.new(position + Vector3.new(0, 0.4, side * 4)),
+				Size = Vector3.new(24, 0.3, 1),
+				CFrame = at(0, top + 0.15, -6 + side * 3),
 				Material = Enum.Material.Metal,
 				Color = Color3.fromRGB(58, 58, 66),
+				CanCollide = false,
 			})
 		end
 		MapKit.part(model, {
 			Name = "Signal",
 			Size = Vector3.new(1, 14, 1),
-			CFrame = CFrame.new(position + Vector3.new(15, 7, 0)),
+			CFrame = at(-11, top + 7, -10),
 			Material = Enum.Material.Metal,
 			Color = P.woodDark,
 		})
@@ -301,56 +339,51 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 			Name = "SignalLamp",
 			Shape = Enum.PartType.Ball,
 			Size = Vector3.new(1.8, 1.8, 1.8),
-			CFrame = CFrame.new(position + Vector3.new(15, 14.4, 0)),
+			CFrame = at(-11, top + 14.9, -10),
 			Material = Enum.Material.Neon,
 			Color = P.ruby,
 			CanCollide = false,
 		})
 		MapKit.light(signalLamp, P.ruby, 12, 0.8)
 	else
-		-- Станция северных саней: сани, дуга, колокольчик.
+		-- Станция северных саней: сани перед аркой, дуга с колокольчиком над порталом.
 		MapKit.part(model, {
 			Name = "SleighBody",
-			Size = Vector3.new(10, 3, 18),
-			CFrame = CFrame.new(position + Vector3.new(0, 3, 0)),
+			Size = Vector3.new(9, 3, 11),
+			CFrame = at(0, top + 1 + 1.5, -7.5),
 			Material = Enum.Material.WoodPlanks,
 			Color = P.ruby,
 		})
 		MapKit.part(model, {
 			Name = "SleighBack",
-			Size = Vector3.new(10, 6, 1.2),
-			CFrame = CFrame.new(position + Vector3.new(0, 5.5, -8.6)),
+			Size = Vector3.new(9, 6, 1.2),
+			CFrame = at(0, top + 1 + 3, -1.4),
 			Material = Enum.Material.WoodPlanks,
 			Color = P.ruby,
 		})
 		for _, side in ipairs({ -1, 1 }) do
 			MapKit.part(model, {
 				Name = "Runner",
-				Size = Vector3.new(1, 1, 20),
-				CFrame = CFrame.new(position + Vector3.new(side * 4.2, 0.9, 0)),
+				Size = Vector3.new(0.8, 1, 13),
+				CFrame = at(side * 3.6, top + 0.5, -7.3),
 				Material = Enum.Material.Metal,
 				Color = P.brass,
 			})
 		end
 		-- Дуга с колокольчиком.
-		MapKit.part(model, {
-			Name = "ArchPost",
-			Size = Vector3.new(1, 16, 1),
-			CFrame = CFrame.new(position + Vector3.new(10, 8, 0)),
-			Material = Enum.Material.Wood,
-			Color = P.woodDark,
-		})
-		MapKit.part(model, {
-			Name = "ArchPost",
-			Size = Vector3.new(1, 16, 1),
-			CFrame = CFrame.new(position + Vector3.new(-10, 8, 0)),
-			Material = Enum.Material.Wood,
-			Color = P.woodDark,
-		})
+		for _, side in ipairs({ -1, 1 }) do
+			MapKit.part(model, {
+				Name = "ArchPost",
+				Size = Vector3.new(1, 16, 1),
+				CFrame = at(side * 9, top + 8, fieldZ),
+				Material = Enum.Material.Wood,
+				Color = P.woodDark,
+			})
+		end
 		MapKit.part(model, {
 			Name = "ArchBeam",
-			Size = Vector3.new(21, 1.4, 1.4),
-			CFrame = CFrame.new(position + Vector3.new(0, 16, 0)),
+			Size = Vector3.new(19, 1.4, 1.4),
+			CFrame = at(0, top + 16.7, fieldZ),
 			Material = Enum.Material.Wood,
 			Color = P.woodDark,
 		})
@@ -358,26 +391,45 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 			Name = "Bell",
 			Shape = Enum.PartType.Ball,
 			Size = Vector3.new(2.2, 2.6, 2.2),
-			CFrame = CFrame.new(position + Vector3.new(0, 14.4, 0)),
+			CFrame = at(0, top + 14.7, fieldZ - 1.6),
 			Material = Enum.Material.Metal,
 			Color = accent,
 			CanCollide = false,
 		})
 		bell:SetAttribute("Bell", true)
 		MapKit.light(bell, accent, 20, 1.1)
+		fieldHeight = 15.4
 	end
 
 	-- Полотно портала: светящийся прямоугольник, статус меняет сервер.
 	local field = MapKit.part(model, {
 		Name = "PortalField",
-		Size = Vector3.new(16, 20, 0.6),
-		CFrame = CFrame.new(position + Vector3.new(0, 12, 0)),
+		Size = Vector3.new(16, fieldHeight, 0.6),
+		CFrame = at(0, fieldBottom + fieldHeight / 2, fieldZ),
 		Material = Enum.Material.ForceField,
 		Color = accent,
 		Transparency = 0.4,
 		CanCollide = false,
 	})
 	field:SetAttribute("PortalField", true)
+
+	-- Подсказка у переднего края подиума (со стороны зала): сани стоят
+	-- перед порталом, поэтому к самому полотну спереди не подойти.
+	local promptPoint = Instance.new("Attachment")
+	promptPoint.Name = "TravelPromptPoint"
+	promptPoint.Parent = field
+	promptPoint.WorldPosition = at(0, top + 3, -(PLATFORM_RADIUS - 2)).Position
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TravelPrompt"
+	prompt.ActionText = "Выбрать направление"
+	prompt.ObjectText = (definition and definition.DisplayName) or "Станция саней"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("TravelStation", true)
+	prompt.Parent = promptPoint
 
 	local snow = Instance.new("ParticleEmitter")
 	snow.Texture = "rbxasset://textures/particles/sparkles_main.dds"

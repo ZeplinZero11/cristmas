@@ -115,6 +115,7 @@ function Bootstrap.Start()
 	craftHandler:Bind(remotes)
 
 	Bootstrap._startCollectLoop(ctx)
+	Bootstrap._startWorldRefreshLoop(ctx)
 	Bootstrap._connectPlayers(ctx)
 	Bootstrap._connectShutdown(ctx)
 
@@ -171,32 +172,72 @@ function Bootstrap._placeAtSpawn(player, spawnName)
 		return
 	end
 
+	-- Ищем именно SpawnLocation: у декоративного круга спавна повёрнутый CFrame
+	-- (цилиндр лежит на боку), и персонаж, поставленный по нему, падал на бок.
+	local target
 	for _, instance in ipairs(game.Workspace:GetDescendants()) do
-		if instance:GetAttribute("SpawnName") == spawnName and instance:IsA("BasePart") then
-			root.CFrame = instance.CFrame + Vector3.new(0, 4, 0)
-			return
+		if instance:IsA("BasePart") and instance:GetAttribute("SpawnName") == spawnName then
+			if instance:IsA("SpawnLocation") then
+				target = instance
+				break
+			end
+			target = target or instance
 		end
+	end
+	if target then
+		local _, yaw = root.CFrame:ToOrientation()
+		root.CFrame = CFrame.new(target.Position + Vector3.new(0, target.Size.Y / 2 + 3, 0)) * CFrame.Angles(0, yaw, 0)
 	end
 end
 
--- Обновляет мир под конкретного игрока: станции, табло, событие.
+-- Общий для всех игроков вид мира: станции, табло рейсов и часы.
+-- Раньше они перерисовывались по профилю последнего вошедшего игрока,
+-- и на сервере с несколькими игроками все видели чужой прогресс.
+-- Личный статус регионов показывает клиент (список «Куда отправятся сани?»).
+function Bootstrap._sharedRegionList()
+	local regions = {}
+	for _, regionId in ipairs(RegionConfig.OrderedIds()) do
+		local definition = RegionConfig.Get(regionId)
+		local configured = RegionConfig.IsPlaceConfigured(regionId)
+		table.insert(regions, {
+			Id = regionId,
+			DisplayName = definition.DisplayName,
+			RequiredRank = definition.RequiredRank or 1,
+			Requirements = RegionConfig.RequirementsText(regionId),
+			IsOpen = configured,
+			LockReason = (not configured) and "Регион ещё готовится" or nil,
+		})
+	end
+	return regions
+end
+
+function Bootstrap._refreshSharedWorld(ctx)
+	MapLoader.RefreshStations(function(regionId)
+		return RegionConfig.IsPlaceConfigured(regionId)
+	end)
+	LobbyDecorator.Refresh(Bootstrap._sharedRegionList(), ctx.eventService:GetClientState(nil, nil))
+end
+
+-- Личное состояние события — только этому игроку.
 function Bootstrap._refreshWorldFor(ctx, player)
 	local profile = ctx.profileService:Get(player)
 	if not profile then
 		return
 	end
+	ctx.remotes.GlobalEventSignal:FireClient(player, ctx.eventService:GetClientState(player, profile))
+end
 
-	local function access(regionId)
-		return ctx.regionService:PeekAccess(profile, regionId).Allowed
-	end
-
-	MapLoader.RefreshStations(access)
-
-	local regions = ctx.regionService:ListRegions(profile)
-	local eventState = ctx.eventService:GetClientState(player, profile)
-	LobbyDecorator.Refresh(regions, eventState)
-
-	ctx.remotes.GlobalEventSignal:FireClient(player, eventState)
+-- Часы праздника и табло обновляются сами, а не только при входе игрока.
+function Bootstrap._startWorldRefreshLoop(ctx)
+	task.spawn(function()
+		while true do
+			local ok, err = pcall(Bootstrap._refreshSharedWorld, ctx)
+			if not ok then
+				Logger.Warn("map", "обновление мира упало", { error = tostring(err) })
+			end
+			task.wait(20)
+		end
+	end)
 end
 
 function Bootstrap._connectPlayers(ctx)

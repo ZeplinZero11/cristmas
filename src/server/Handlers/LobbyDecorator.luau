@@ -44,16 +44,11 @@ function LobbyDecorator.UpdateBoard(regions)
 		return (a.RequiredRank or 1) < (b.RequiredRank or 1)
 	end)
 
+	-- Табло общее для всех игроков: показывает, ходят ли сани в регион
+	-- и с какого ранга он открывается. Личный доступ — в клиентском списке.
 	for _, region in ipairs(sorted) do
-		local status
-		if region.IsOpen then
-			status = "ОТКРЫТО"
-		elseif region.LockReason then
-			status = "ЗАКРЫТО"
-		else
-			status = "В ПУТИ"
-		end
-		table.insert(lines, string.format("%s — %s", region.DisplayName, status))
+		local status = region.IsOpen and "ОТПРАВЛЕНИЕ" or "ГОТОВИТСЯ"
+		table.insert(lines, string.format("%s — %s · ранг %d", region.DisplayName, status, region.RequiredRank or 1))
 	end
 
 	board.Text = table.concat(lines, "\n")

@@ -367,7 +367,12 @@ function RegionConfig.RequirementsText(regionId)
 		table.insert(parts, string.format("репутация %d", entry.RequiredReputation))
 	end
 	if entry.RequiredQuest then
-		table.insert(parts, "задание «" .. tostring(entry.RequiredQuest) .. "»")
+		-- RequiredQuest — служебный ID (OpenCaramelMarket), игроку его не показываем.
+		if entry.RequiredQuestTitle then
+			table.insert(parts, "задание «" .. tostring(entry.RequiredQuestTitle) .. "»")
+		else
+			table.insert(parts, "сюжетное задание")
+		end
 	end
 	if #parts == 0 then
 		return "Открыто для всех"

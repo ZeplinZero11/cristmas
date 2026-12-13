@@ -13,6 +13,9 @@ local CollectionService = game:GetService("CollectionService")
 
 local MapKit = {}
 
+-- Шрифт надписей в мире: с кириллицей (в FredokaOne её нет).
+MapKit.Font = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+
 MapKit.Palette = {
 	snow = Color3.fromRGB(246, 249, 255),
 	snowShade = Color3.fromRGB(214, 226, 242),
@@ -135,7 +138,7 @@ function MapKit.billboard(parent, text, color, studsOffset)
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = MapKit.Font
 	label.TextScaled = true
 	label.TextWrapped = true
 	label.TextColor3 = color or MapKit.Palette.cream
@@ -156,7 +159,7 @@ function MapKit.surfaceLabel(parent, face, text, color)
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = MapKit.Font
 	label.TextScaled = true
 	label.TextWrapped = true
 	label.TextColor3 = color or MapKit.Palette.cream
@@ -166,33 +169,22 @@ function MapKit.surfaceLabel(parent, face, text, color)
 	return gui, label
 end
 
--- Спавн: голограмма-площадка + SpawnLocation.
+-- Спавн: SpawnLocation вровень с полом + тонкий светящийся круг поверх.
+-- position — точка на уровне земли (Y = верх пола). Платформа поднимается
+-- над полом всего на 0.6, поэтому на неё заходят без прыжка, а персонаж
+-- не появляется внутри других коллайдеров.
 function MapKit.spawnPoint(parent, name, position, regionId, isMain)
-	local pad = MapKit.part(parent, {
-		Name = name,
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1, 20, 20),
-		CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90)),
-		Material = Enum.Material.Marble,
-		Color = isMain and MapKit.Palette.gold or MapKit.Palette.cream,
-		Transparency = 0.3,
-		CanCollide = false,
-	}, { MapKit.Tags.SpawnPoint })
-	pad:SetAttribute("RegionId", regionId)
-	pad:SetAttribute("SpawnName", name)
-	pad:SetAttribute("InteractionType", "Spawn")
-	pad:SetAttribute("IsActive", true)
-	pad:SetAttribute("DisplayName", "Зона появления")
-	MapKit.light(pad, MapKit.Palette.gold, 18, 0.8)
+	local SPAWN_HEIGHT = 0.6
 
 	local spawnLocation = Instance.new("SpawnLocation")
 	spawnLocation.Name = name .. "_Spawn"
 	spawnLocation.Anchored = true
-	spawnLocation.Size = Vector3.new(18, 1, 18)
-	spawnLocation.CFrame = CFrame.new(position + Vector3.new(0, 1.2, 0))
-	spawnLocation.Material = Enum.Material.Snow
-	spawnLocation.Color = MapKit.Palette.snow
-	spawnLocation.Transparency = 0.4
+	spawnLocation.Size = Vector3.new(18, SPAWN_HEIGHT, 18)
+	spawnLocation.CFrame = CFrame.new(position + Vector3.new(0, SPAWN_HEIGHT / 2, 0))
+	spawnLocation.Material = Enum.Material.Marble
+	spawnLocation.Color = isMain and MapKit.Palette.cream or MapKit.Palette.snowShade
+	spawnLocation.TopSurface = Enum.SurfaceType.Smooth
+	spawnLocation.BottomSurface = Enum.SurfaceType.Smooth
 	spawnLocation.CanCollide = true
 	spawnLocation.Neutral = true
 	spawnLocation.Duration = 0
@@ -201,6 +193,26 @@ function MapKit.spawnPoint(parent, name, position, regionId, isMain)
 	spawnLocation:SetAttribute("RegionId", regionId)
 	spawnLocation:SetAttribute("SpawnName", name)
 	MapKit.tag(spawnLocation, { MapKit.Tags.SpawnPoint })
+
+	-- Декоративный круг: лежит на платформе, не коллайдит и не ловит лучи.
+	local pad = MapKit.part(parent, {
+		Name = name,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.1, 16, 16),
+		CFrame = CFrame.new(position + Vector3.new(0, SPAWN_HEIGHT + 0.06, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Material = Enum.Material.SmoothPlastic,
+		Color = isMain and MapKit.Palette.gold or MapKit.Palette.ice,
+		Transparency = 0.45,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	}, { MapKit.Tags.SpawnPoint })
+	pad:SetAttribute("RegionId", regionId)
+	pad:SetAttribute("SpawnName", name)
+	pad:SetAttribute("InteractionType", "Spawn")
+	pad:SetAttribute("IsActive", true)
+	pad:SetAttribute("DisplayName", "Зона появления")
+	MapKit.light(pad, MapKit.Palette.warm, 16, 0.5)
 
 	return spawnLocation, pad
 end
@@ -243,7 +255,9 @@ function MapKit.fir(parent, regionId, position, index, scale)
 	-- Гирлянда: маленькие неоновые шарики по спирали.
 	for bulbIndex = 1, 5 do
 		local angle = (bulbIndex / 5) * math.pi * 2
-		local radius = 6 * scale
+		-- Верхние лампочки висят на втором ярусе, он уже первого:
+		-- с прежним радиусом 6 они болтались в воздухе рядом с ёлкой.
+		local radius = (bulbIndex * 2.4 < 8) and 6 * scale or 4.7 * scale
 		MapKit.part(model, {
 			Name = "FirLight",
 			Shape = Enum.PartType.Ball,
@@ -285,11 +299,18 @@ end
 -- Ледяная лужа: тёмное пятно, чтобы дорога не была плоской.
 function MapKit.icePuddle(parent, position, size, seed)
 	local random = Random.new((seed or 1) * 19 + 3)
+	-- Лужа ложится на ту поверхность, что под ней (снег или утоптанная улица),
+	-- а не на фиксированную высоту 0.45: на голом снегу она висела в воздухе.
+	local surfaceY = position.Y
+	local hit = workspace:Raycast(position + Vector3.new(0, 20, 0), Vector3.new(0, -40, 0))
+	if hit then
+		surfaceY = hit.Position.Y
+	end
 	MapKit.part(parent, {
 		Name = "IcePuddle",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.2, size, size * random:NextNumber(0.6, 1)),
-		CFrame = CFrame.new(position + Vector3.new(0, 0.45, 0)) * CFrame.Angles(0, random:NextNumber(0, math.pi), math.rad(90)),
+		CFrame = CFrame.new(position.X, surfaceY + 0.06, position.Z) * CFrame.Angles(0, random:NextNumber(0, math.pi), math.rad(90)),
 		Material = Enum.Material.Ice,
 		Color = MapKit.Palette.iceDeep,
 		Transparency = 0.35,

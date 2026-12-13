@@ -106,14 +106,28 @@ function StubMap.Build(mapRoot, regionId)
 		local radius = math.min(size.x, size.z) * 0.24
 		local position = Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 
-		MapKit.part(buildings, {
-			Name = "Scaffold" .. index,
-			Size = Vector3.new(14, 22, 14),
-			CFrame = CFrame.new(position + Vector3.new(0, 11, 0)),
-			Material = Enum.Material.WoodPlanks,
-			Color = P.woodOld,
-			Transparency = 0.35,
-		}, { MapKit.Tags.Building })
+		-- Каркас лесов: стойки по углам и три настила. Раньше здесь был
+		-- сплошной полупрозрачный блок 14×22×14, похожий на стеклянную коробку.
+		local scaffold = MapKit.model(buildings, "Scaffold" .. index, { RegionId = regionId, Kind = "Scaffold" })
+		MapKit.tag(scaffold, { MapKit.Tags.Building })
+		for _, corner in ipairs({ Vector3.new(-6.5, 0, -6.5), Vector3.new(6.5, 0, -6.5), Vector3.new(-6.5, 0, 6.5), Vector3.new(6.5, 0, 6.5) }) do
+			MapKit.part(scaffold, {
+				Name = "ScaffoldPost",
+				Size = Vector3.new(1, 22, 1),
+				CFrame = CFrame.new(position + corner + Vector3.new(0, 11, 0)),
+				Material = Enum.Material.Wood,
+				Color = P.woodOld,
+			})
+		end
+		for level = 1, 3 do
+			MapKit.part(scaffold, {
+				Name = "ScaffoldDeck",
+				Size = Vector3.new(14, 0.6, 14),
+				CFrame = CFrame.new(position + Vector3.new(0, level * 7.2, 0)),
+				Material = Enum.Material.WoodPlanks,
+				Color = P.wood,
+			})
+		end
 
 		MapKit.part(buildings, {
 			Name = "ScaffoldCap" .. index,
@@ -133,11 +147,14 @@ function StubMap.Build(mapRoot, regionId)
 		Material = Enum.Material.WoodPlanks,
 		Color = P.woodDark,
 	}, { MapKit.Tags.Decoration })
-	local gui, label = MapKit.surfaceLabel(sign, Enum.NormalId.Front,
-		string.format("%s\nРЕГИОН В РАЗРАБОТКЕ\n%s", definition.DisplayName, RegionConfig.RequirementsText(regionId)),
-		P.cream)
+	-- Надпись с обеих сторон: игрок видит табличку и от спавна (грань Back),
+	-- и от станции (грань Front). Раньше текст был только с дальней стороны.
+	local signText = string.format("%s\nРЕГИОН В РАЗРАБОТКЕ\n%s", definition.DisplayName, RegionConfig.RequirementsText(regionId))
+	local gui, label = MapKit.surfaceLabel(sign, Enum.NormalId.Back, signText, P.cream)
 	gui.Name = "StubSignGui"
 	label.Name = "StubSignText"
+	local backGui = MapKit.surfaceLabel(sign, Enum.NormalId.Front, signText, P.cream)
+	backGui.Name = "StubSignGuiFront"
 
 	for _, side in ipairs({ -1, 1 }) do
 		MapKit.part(decorations, {
@@ -155,7 +172,7 @@ function StubMap.Build(mapRoot, regionId)
 	local station = MapStructures.travelStation(
 		portals,
 		regionId,
-		Vector3.new(0, 0, 62),
+		Vector3.new(0, 0, 78),
 		definition.TravelStationName,
 		"GoldenDoor",
 		lobbyDefinition
@@ -166,8 +183,8 @@ function StubMap.Build(mapRoot, regionId)
 
 	-- Точки появления.
 	local spawnFolder = MapKit.folderOnce(mapRoot, "SpawnPoints")
-	local mainSpawn = MapKit.spawnPoint(spawnFolder, definition.SpawnName, Vector3.new(0, 1, 34), regionId, true)
-	MapKit.spawnPoint(spawnFolder, regionId .. "Arrival", Vector3.new(0, 1, 52), regionId, false)
+	local mainSpawn = MapKit.spawnPoint(spawnFolder, definition.SpawnName, Vector3.new(0, 1.2, 34), regionId, true)
+	MapKit.spawnPoint(spawnFolder, regionId .. "Arrival", Vector3.new(0, 1.2, 52), regionId, false)
 
 	-- Минимум точек: заглушка не тратит ресурсы сервера.
 	MapKit.folderOnce(mapRoot, "NPCPoints")
@@ -176,8 +193,8 @@ function StubMap.Build(mapRoot, regionId)
 	local eventFolder = MapKit.folderOnce(mapRoot, "EventAreas")
 	local eventPad = MapKit.part(eventFolder, {
 		Name = "GlobalEventArea",
-		Size = Vector3.new(26, 1, 18),
-		CFrame = CFrame.new(-56, 1, 20),
+		Size = Vector3.new(26, 0.2, 18),
+		CFrame = CFrame.new(-80, 0.15, 20),
 		Material = Enum.Material.Ice,
 		Color = accent,
 		Transparency = 0.45,

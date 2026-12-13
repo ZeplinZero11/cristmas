@@ -13,6 +13,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local WorldRemotes = require(ReplicatedStorage.Shared.Utilities.WorldRemotes)
 local RegionConfig = require(ReplicatedStorage.Shared.Config.RegionConfig)
@@ -46,6 +47,12 @@ local P = {
 
 -- Примитивы UI -------------------------------------------------------
 
+-- В FredokaOne нет кириллицы: русский текст рисовался запасным шрифтом,
+-- а латиница и цифры — FredokaOne, и строки выглядели «разношёрстно».
+-- Montserrat содержит кириллицу, весь интерфейс — одним шрифтом.
+local UI_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+local UI_FONT_HEAVY = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+
 local function corner(parent, radius)
 	local item = Instance.new("UICorner")
 	item.CornerRadius = UDim.new(0, radius or 12)
@@ -77,7 +84,7 @@ end
 local function label(parent, props)
 	local item = Instance.new("TextLabel")
 	item.BackgroundTransparency = 1
-	item.Font = Enum.Font.FredokaOne
+	item.FontFace = UI_FONT
 	item.TextColor3 = P.cream
 	item.TextXAlignment = Enum.TextXAlignment.Left
 	for key, value in pairs(props or {}) do
@@ -91,10 +98,12 @@ local function button(parent, props, onClick)
 	local item = Instance.new("TextButton")
 	item.BorderSizePixel = 0
 	item.AutoButtonColor = false
-	item.Font = Enum.Font.FredokaOne
+	item.FontFace = UI_FONT
 	item.TextColor3 = P.goldLight
 	item.BackgroundColor3 = P.ruby
-	item.TextScaled = true
+	-- TextScaled игнорировал TextSize: «Закрыто» и «В путь» были огромными.
+	item.TextScaled = false
+	item.TextWrapped = true
 	for key, value in pairs(props or {}) do
 		item[key] = value
 	end
@@ -130,7 +139,7 @@ local function buildLoadingScreen()
 	local title = label(root, {
 		Name = "Title",
 		Text = "ЗЛАТОЗИМЬЕ",
-		Font = Enum.Font.FredokaOne,
+		FontFace = UI_FONT_HEAVY,
 		TextColor3 = P.gold,
 		TextSize = 64,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -141,7 +150,6 @@ local function buildLoadingScreen()
 	label(root, {
 		Name = "Subtitle",
 		Text = "Рождественская Империя Сладостей",
-		Font = Enum.Font.FredokaOne,
 		TextColor3 = P.cream,
 		TextSize = 22,
 		TextTransparency = 0.25,
@@ -246,15 +254,20 @@ local function buildRegionSelection(onSelect)
 	local gui = screenGui("RegionSelection", 50)
 	gui.Enabled = false
 
+	-- Панель тянется под экран (телефон), но не больше 760×520.
 	local panel = frame(gui, {
 		Name = "Panel",
-		Size = UDim2.new(0, 760, 0, 520),
-		Position = UDim2.new(0.5, -380, 0.5, -260),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.new(0.94, 0, 0.86, 0),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
 		BackgroundColor3 = P.firDeep,
 		BackgroundTransparency = 0.06,
 	})
 	corner(panel, 18)
 	stroke(panel, P.gold, 3)
+	local sizeLimit = Instance.new("UISizeConstraint")
+	sizeLimit.MaxSize = Vector2.new(760, 520)
+	sizeLimit.Parent = panel
 
 	local title = label(panel, {
 		Name = "Title",
@@ -267,7 +280,8 @@ local function buildRegionSelection(onSelect)
 
 	local close = button(panel, {
 		Name = "Close",
-		Text = "✕",
+		-- Символа «✕» нет в шрифте: кнопка была пустым квадратом.
+		Text = "X",
 		TextSize = 20,
 		BackgroundColor3 = P.ruby,
 		Size = UDim2.new(0, 36, 0, 36),
@@ -836,6 +850,15 @@ function Client.Start()
 			t = math.min(0.9, t + 0.06)
 			loading.fill.Size = UDim2.fromScale(t, 1)
 			task.wait(0.2)
+		end
+	end)
+
+	-- Станция саней в мире: подсказка «E — Выбрать направление» открывает
+	-- тот же список регионов, что и кнопка «РЕГИОНЫ».
+	ProximityPromptService.PromptTriggered:Connect(function(prompt)
+		if prompt:GetAttribute("TravelStation") then
+			selectionGui.Enabled = true
+			Client.RefreshRegions()
 		end
 	end)
 

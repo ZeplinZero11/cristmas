@@ -78,29 +78,57 @@ end
 -- Гигантская ёлка в центре зала.
 local function buildMainTree(mapRoot)
 	local decorations = MapKit.folderOnce(mapRoot, "Decorations")
-	MapKit.fir(decorations, "Lobby", Vector3.new(0, 0, -30), 1, 2.6)
+	local tree = MapKit.fir(decorations, "Lobby", Vector3.new(0, 0, -30), 1, 2.6)
 
 	-- Подарки под ёлкой.
+	-- Каждый подарок стоит на полу (Y = половина высоты) и не врезается в соседние.
 	local random = Random.new(777)
+	local placed = {}
 	for index = 1, 14 do
-		local angle = random:NextNumber(0, math.pi * 2)
-		local radius = random:NextNumber(12, 26)
-		MapKit.part(decorations, {
-			Name = "Gift" .. index,
-			Size = Vector3.new(random:NextNumber(2.5, 5), random:NextNumber(2.5, 5), random:NextNumber(2.5, 5)),
-			CFrame = CFrame.new(Vector3.new(math.cos(angle) * radius, 2, -30 + math.sin(angle) * radius))
-				* CFrame.Angles(0, random:NextNumber(0, math.pi), 0),
-			Material = Enum.Material.SmoothPlastic,
-			Color = index % 3 == 0 and P.gold or (index % 2 == 0 and P.ruby or P.fir),
-		}, { MapKit.Tags.Decoration })
+		local size = Vector3.new(random:NextNumber(2.5, 5), random:NextNumber(2.5, 5), random:NextNumber(2.5, 5))
+		local spot
+		for _ = 1, 24 do
+			local angle = random:NextNumber(0, math.pi * 2)
+			local radius = random:NextNumber(12, 26)
+			local candidate = Vector3.new(math.cos(angle) * radius, 0, -30 + math.sin(angle) * radius)
+			-- Ковровую дорожку не загораживаем: подарок на её краю врезался в ковёр.
+			local free = not (math.abs(candidate.X) < 13 and candidate.Z > -42)
+			for _, other in ipairs(placed) do
+				if (other - candidate).Magnitude < 7.5 then
+					free = false
+					break
+				end
+			end
+			if free then
+				spot = candidate
+				break
+			end
+		end
+		if spot then
+			table.insert(placed, spot)
+			MapKit.part(decorations, {
+				Name = "Gift" .. index,
+				Size = size,
+				CFrame = CFrame.new(spot + Vector3.new(0, size.Y / 2, 0))
+					* CFrame.Angles(0, random:NextNumber(0, math.pi), 0),
+				Material = Enum.Material.SmoothPlastic,
+				Color = index % 3 == 0 and P.gold or (index % 2 == 0 and P.ruby or P.fir),
+			}, { MapKit.Tags.Decoration })
+		end
 	end
 
-	-- Золотая звезда на макушке — маяк зала.
+	-- Золотая звезда на макушке — маяк зала. Ставится на вершину ёлки
+	-- (высота ствола случайная), маленькая звезда ёлки заменяется большой.
+	local treeStar = tree:FindFirstChild("Star")
+	local starPosition = treeStar and (treeStar.Position + Vector3.new(0, 1.5, 0)) or Vector3.new(0, 70, -30)
+	if treeStar then
+		treeStar:Destroy()
+	end
 	local star = MapKit.part(decorations, {
 		Name = "GrandStar",
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(6, 6, 6),
-		CFrame = CFrame.new(0, 92, -30),
+		CFrame = CFrame.new(starPosition),
 		Material = Enum.Material.Neon,
 		Color = P.gold,
 		CanCollide = false,
@@ -121,7 +149,19 @@ local function buildDepartureBoard(mapRoot)
 	}, { MapKit.Tags.Decoration })
 	board:SetAttribute("BoardType", "Departures")
 
-	local gui, label = MapKit.surfaceLabel(board, Enum.NormalId.Front,
+	-- Опоры табло: без них табло и рама висели в воздухе.
+	for _, side in ipairs({ -1, 1 }) do
+		MapKit.part(decorations, {
+			Name = "BoardPost",
+			Size = Vector3.new(2, 17, 2),
+			CFrame = CFrame.new(side * 26, 8.5, -LobbyMap.Size.z * 0.42 - 1.6),
+			Material = Enum.Material.Metal,
+			Color = P.goldDeep,
+		}, { MapKit.Tags.Decoration })
+	end
+
+	-- Игроки смотрят на табло со стороны зала (+Z), это грань Back.
+	local gui, label = MapKit.surfaceLabel(board, Enum.NormalId.Back,
 		"ТАБЛО РЕЙСОВ\nЗагрузка расписания…", P.goldLight or P.cream)
 	gui.Name = "BoardGui"
 	label.Name = "BoardText"
@@ -142,11 +182,21 @@ local function buildDepartureBoard(mapRoot)
 		Name = "HolidayClock",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(1.4, 18, 18),
-		CFrame = CFrame.new(-42, 34, -LobbyMap.Size.z * 0.42) * CFrame.Angles(0, 0, math.rad(90)),
+		-- Ось цилиндра — вдоль Z: циферблат стоит вертикально, грань Right смотрит в зал.
+		CFrame = CFrame.new(-44, 34, -LobbyMap.Size.z * 0.42) * CFrame.Angles(0, math.rad(-90), 0),
 		Material = Enum.Material.Metal,
 		Color = P.goldDeep,
 	}, { MapKit.Tags.Decoration })
 	clock:SetAttribute("ClockType", "HolidayCountdown")
+
+	-- Колонна часов: часы стоят на ней, а не парят в воздухе.
+	MapKit.part(decorations, {
+		Name = "ClockColumn",
+		Size = Vector3.new(3, 25, 3),
+		CFrame = CFrame.new(-44, 12.5, -LobbyMap.Size.z * 0.42 - 2),
+		Material = Enum.Material.Marble,
+		Color = P.marble,
+	}, { MapKit.Tags.Decoration })
 	local clockGui, clockLabel = MapKit.surfaceLabel(clock, Enum.NormalId.Right, "00:00", P.cream)
 	clockGui.Name = "ClockGui"
 	clockLabel.Name = "ClockText"
@@ -162,7 +212,7 @@ local function buildWorldMapBoard(mapRoot)
 	local board = MapKit.part(decorations, {
 		Name = "WorldMapBoard",
 		Size = Vector3.new(46, 22, 1),
-		CFrame = CFrame.new(42, 28, -LobbyMap.Size.z * 0.42),
+		CFrame = CFrame.new(64, 28, -LobbyMap.Size.z * 0.42),
 		Material = Enum.Material.WoodPlanks,
 		Color = P.woodDark,
 	}, { MapKit.Tags.Decoration })
@@ -170,15 +220,15 @@ local function buildWorldMapBoard(mapRoot)
 	for _, side in ipairs({ -1, 1 }) do
 		MapKit.part(decorations, {
 			Name = "MapFrame",
-			Size = Vector3.new(1.2, 24, 1.4),
-			CFrame = CFrame.new(42 + side * 23.5, 28, -LobbyMap.Size.z * 0.42),
+			Size = Vector3.new(1.2, 45, 1.4),
+			CFrame = CFrame.new(64 + side * 23.5, 17.5 + 5, -LobbyMap.Size.z * 0.42),
 			Material = Enum.Material.Metal,
 			Color = P.gold,
 			CanCollide = false,
 		}, { MapKit.Tags.Decoration })
 	end
 
-	local gui, label = MapKit.surfaceLabel(board, Enum.NormalId.Front,
+	local gui, label = MapKit.surfaceLabel(board, Enum.NormalId.Back,
 		"КАРТА САХАРИИ\nрегионы открываются по мере роста империи", P.cream)
 	gui.Name = "MapGui"
 	label.Name = "MapText"
@@ -258,9 +308,24 @@ local function buildInfoCounter(mapRoot)
 		Color = P.gold,
 		CanCollide = false,
 	}, { MapKit.Tags.Decoration })
+	-- Стойки вывески: держат её над стойкой.
+	for _, side in ipairs({ -1, 1 }) do
+		MapKit.part(decorations, {
+			Name = "SignPost",
+			Size = Vector3.new(0.8, 6.4, 0.8),
+			CFrame = CFrame.new(side * 11, 5.5 + 3.2, LobbyMap.Size.z * 0.3),
+			Material = Enum.Material.Metal,
+			Color = P.goldDeep,
+			CanCollide = false,
+		}, { MapKit.Tags.Decoration })
+	end
+
 	local gui, label = MapKit.surfaceLabel(sign, Enum.NormalId.Front, "ВАШ БИЛЕТ В ИМПЕРИЮ", P.woodDark)
 	gui.Name = "SignGui"
 	label.Name = "SignText"
+	-- Вывеска стоит посреди зала: надпись видна с обеих сторон.
+	local backGui = MapKit.surfaceLabel(sign, Enum.NormalId.Back, "ВАШ БИЛЕТ В ИМПЕРИЮ", P.woodDark)
+	backGui.Name = "SignGuiBack"
 
 	return counter
 end
@@ -273,10 +338,12 @@ local function buildStations(mapRoot, definition)
 	for index, regionId in ipairs(ids) do
 		local target = RegionConfig.Regions[regionId]
 		if target then
-			-- Дуга станций вдоль боковых стен зала.
-			local angle = math.rad(-64 + ((index - 1) / math.max(1, #ids - 1)) * 128)
-			local radius = LobbyMap.Size.z * 0.36
-			local position = Vector3.new(math.sin(angle) * LobbyMap.Size.x * 0.36, 0, -24 + math.cos(angle) * radius)
+			-- Станции вдоль боковых стен зала: нечётные слева, чётные справа,
+			-- шаг 44 стада, подиумы (радиус 16) не перекрывают друг друга,
+			-- спавн, ковёр, стойку и витрины. Портал смотрит в центр зала.
+			local side = index % 2 == 1 and -1 or 1
+			local row = math.ceil(index / 2)
+			local position = Vector3.new(side * (LobbyMap.Size.x / 2 - 22), 0, -66 + (row - 1) * 44)
 
 			local station = MapStructures.travelStation(
 				portals,
@@ -284,7 +351,8 @@ local function buildStations(mapRoot, definition)
 				position,
 				"Station_" .. regionId,
 				index % 2 == 0 and "IceArch" or "SleighStation",
-				target
+				target,
+				Vector3.new(-side, 0, 0)
 			)
 			station:SetAttribute("DestinationRegionId", regionId)
 			station:SetAttribute("DestinationPlaceId", RegionConfig.GetPlaceId(regionId))
@@ -364,15 +432,15 @@ function LobbyMap.Build(mapRoot, regionId)
 
 	-- Точки появления: главный зал у стойки и зона прибытия у ёлки.
 	local spawnFolder = MapKit.folderOnce(mapRoot, "SpawnPoints")
-	local mainSpawn = MapKit.spawnPoint(spawnFolder, definition.SpawnName, Vector3.new(0, 1, LobbyMap.Size.z * 0.16), regionId, true)
-	MapKit.spawnPoint(spawnFolder, "LobbyArrival", Vector3.new(0, 1, LobbyMap.Size.z * 0.06), regionId, false)
+	local mainSpawn = MapKit.spawnPoint(spawnFolder, definition.SpawnName, Vector3.new(0, 0, LobbyMap.Size.z * 0.16), regionId, true)
+	MapKit.spawnPoint(spawnFolder, "LobbyArrival", Vector3.new(0, 0, LobbyMap.Size.z * 0.06), regionId, false)
 
 	-- Площадка глобального события (табло праздничного заказа).
 	local eventFolder = MapKit.folderOnce(mapRoot, "EventAreas")
 	local eventPad = MapKit.part(eventFolder, {
 		Name = "GlobalEventArea",
-		Size = Vector3.new(40, 1, 20),
-		CFrame = CFrame.new(-44, 1, LobbyMap.Size.z * 0.2),
+		Size = Vector3.new(40, 0.2, 20),
+		CFrame = CFrame.new(-44, 0.15, LobbyMap.Size.z * 0.2),
 		Material = Enum.Material.Ice,
 		Color = P.ice,
 		Transparency = 0.35,
@@ -395,8 +463,9 @@ function LobbyMap.Build(mapRoot, regionId)
 			CFrame = CFrame.new(math.cos(angle) * 60, 0.6, math.sin(angle) * 50),
 			Material = Enum.Material.Snow,
 			Color = P.snowShade,
-			Transparency = 0.7,
+			Transparency = 1,
 			CanCollide = false,
+			CanQuery = false,
 		}, { MapKit.Tags.NPCPoint })
 		point:SetAttribute("RegionId", regionId)
 		point:SetAttribute("Kind", index <= 2 and "Story" or "Decor")

@@ -146,10 +146,11 @@ local function buildMarket(mapRoot, definition)
 	-- Старые подарочные коробки у палаток: выцветшие, но праздничные.
 	local random = Random.new(2024)
 	for index = 1, 8 do
+		local giftSize = Vector3.new(random:NextNumber(2, 3.6), random:NextNumber(2, 3.6), random:NextNumber(2, 3.6))
 		MapKit.part(market, {
 			Name = "OldGift" .. index,
-			Size = Vector3.new(random:NextNumber(2, 3.6), random:NextNumber(2, 3.6), random:NextNumber(2, 3.6)),
-			CFrame = CFrame.new(-24 + random:NextNumber(-14, 14), 1.6, -8 + random:NextNumber(-6, 6))
+			Size = giftSize,
+			CFrame = CFrame.new(-24 + random:NextNumber(-14, 14), giftSize.Y / 2, -8 + random:NextNumber(-6, 6))
 				* CFrame.Angles(0, random:NextNumber(0, math.pi), 0),
 			Material = Enum.Material.SmoothPlastic,
 			Color = index % 2 == 0 and P.ruby:Lerp(P.stone, 0.35) or P.goldDeep:Lerp(P.stone, 0.3),
@@ -370,10 +371,27 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 
 	-- Ёлки: небольшие, по краям. Большого дерева нет — район бедный.
 	local decorations = MapKit.folderOnce(mapRoot, "Decorations")
+	-- Ёлка не должна вырастать внутри дома или забора: если место занято,
+	-- она сдвигается по кругу, пока не найдёт свободную точку.
+	local blockers = OverlapParams.new()
+	blockers.FilterType = Enum.RaycastFilterType.Include
+	blockers.FilterDescendantsInstances = { mapRoot:FindFirstChild("Buildings"), mapRoot:FindFirstChild("TravelStations") }
+	local radius = math.min(OldSnowfallMap.Size.x, OldSnowfallMap.Size.z) * 0.4
 	for index = 1, 10 do
-		local angle = ((index - 1) / 10) * math.pi * 2 + math.rad(11)
-		local radius = math.min(OldSnowfallMap.Size.x, OldSnowfallMap.Size.z) * 0.4
-		MapKit.fir(decorations, regionId, Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius), index, 0.7)
+		local baseAngle = ((index - 1) / 10) * math.pi * 2 + math.rad(11)
+		local position
+		for attempt = 0, 8 do
+			local angle = baseAngle + math.rad(attempt * 4) * (attempt % 2 == 0 and 1 or -1)
+			local candidate = Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+			local hits = workspace:GetPartBoundsInRadius(candidate + Vector3.new(0, 4, 0), 7, blockers)
+			if #hits == 0 then
+				position = candidate
+				break
+			end
+		end
+		if position then
+			MapKit.fir(decorations, regionId, position, index, 0.7)
+		end
 	end
 
 	-- Доска заданий у главной улицы.
@@ -392,8 +410,9 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 			CFrame = CFrame.new(math.cos(angle) * radius, 0.6, math.sin(angle) * radius),
 			Material = Enum.Material.Snow,
 			Color = P.snowShade,
-			Transparency = 0.75,
+			Transparency = 1,
 			CanCollide = false,
+			CanQuery = false,
 		}, { MapKit.Tags.NPCPoint })
 		point:SetAttribute("RegionId", regionId)
 		point:SetAttribute("Kind", index <= 3 and "Story" or (index <= 7 and "Interactive" or "Decor"))
@@ -410,8 +429,9 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 			CFrame = CFrame.new(-70 + t * 140, 0.6, 20 + (index % 2 == 0 and 10 or -10)),
 			Material = Enum.Material.Snow,
 			Color = P.cream,
-			Transparency = 0.75,
+			Transparency = 1,
 			CanCollide = false,
+			CanQuery = false,
 		}, { MapKit.Tags.CustomerPoint })
 		point:SetAttribute("RegionId", regionId)
 		point:SetAttribute("PointIndex", index)
@@ -421,8 +441,8 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 	local eventFolder = MapKit.folderOnce(mapRoot, "EventAreas")
 	local eventPad = MapKit.part(eventFolder, {
 		Name = "GlobalEventArea",
-		Size = Vector3.new(36, 1, 24),
-		CFrame = CFrame.new(-96, 1, 6),
+		Size = Vector3.new(36, 0.2, 24),
+		CFrame = CFrame.new(-96, 0.15, 6),
 		Material = Enum.Material.Ice,
 		Color = P.ice,
 		Transparency = 0.4,
@@ -437,8 +457,8 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 
 	-- Точки появления: главный спавн и зона после телепорта.
 	local spawnFolder = MapKit.folderOnce(mapRoot, "SpawnPoints")
-	local mainSpawn = MapKit.spawnPoint(spawnFolder, definition.SpawnName, Vector3.new(0, 1, 30), regionId, true)
-	MapKit.spawnPoint(spawnFolder, "OldSnowfallArrival", Vector3.new(0, 1, -70), regionId, false)
+	local mainSpawn = MapKit.spawnPoint(spawnFolder, definition.SpawnName, Vector3.new(0, 0, 30), regionId, true)
+	MapKit.spawnPoint(spawnFolder, "OldSnowfallArrival", Vector3.new(0, 0, -70), regionId, false)
 
 	return {
 		RegionId = regionId,
