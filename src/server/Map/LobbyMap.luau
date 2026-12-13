@@ -13,6 +13,8 @@
 ]]
 
 local MapKit = require(script.Parent.MapKit)
+local ChristmasTree = require(script.Parent.ChristmasTree)
+local FairytaleKit = require(script.Parent.FairytaleKit)
 local MapStructures = require(script.Parent.MapStructures)
 local RegionConfig = require(game.ReplicatedStorage.Shared.Config.RegionConfig)
 
@@ -25,14 +27,40 @@ LobbyMap.Size = { x = 240, z = 200 }
 local function buildHall(mapRoot, definition)
 	local terrain = MapKit.folderOnce(mapRoot, "Terrain")
 
-	-- Тёплый мраморный пол вокзала.
-	MapKit.part(terrain, {
-		Name = "Floor",
-		Size = Vector3.new(LobbyMap.Size.x, 2, LobbyMap.Size.z),
-		Position = Vector3.new(0, -1, 0),
-		Material = Enum.Material.Marble,
-		Color = P.marble,
-	}, { MapKit.Tags.Decoration })
+	-- Мраморный пол шахматкой: светлый и розово-золотой мрамор.
+	local TILE = 20
+	local tilesX, tilesZ = LobbyMap.Size.x / TILE, LobbyMap.Size.z / TILE
+	for ix = 0, tilesX - 1 do
+		for iz = 0, tilesZ - 1 do
+			MapKit.part(terrain, {
+				Name = "Floor",
+				Size = Vector3.new(TILE, 2, TILE),
+				Position = Vector3.new(-LobbyMap.Size.x / 2 + TILE * (ix + 0.5), -1, -LobbyMap.Size.z / 2 + TILE * (iz + 0.5)),
+				Material = Enum.Material.Marble,
+				Color = (ix + iz) % 2 == 0 and P.marble or Color3.fromRGB(206, 176, 146),
+			}, { MapKit.Tags.Decoration })
+		end
+	end
+
+	-- Розетка под ёлкой: золотые и рубиновые кольца, инкрустированные в пол.
+	for index, ring in ipairs({
+		{ 31, Enum.Material.Metal, P.gold },
+		{ 29.6, Enum.Material.Marble, P.ruby },
+		{ 27.4, Enum.Material.Metal, P.gold },
+		{ 26.6, Enum.Material.Marble, Color3.fromRGB(30, 44, 86) },
+	}) do
+		MapKit.part(terrain, {
+			Name = "FloorRosette",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.04 + index * 0.01, ring[1] * 2, ring[1] * 2),
+			CFrame = CFrame.new(0, 0.01 + index * 0.005, -30) * CFrame.Angles(0, 0, math.rad(90)),
+			Material = ring[2],
+			Color = ring[3],
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+		}, { MapKit.Tags.Decoration })
+	end
 
 	-- Невидимые бортики зала.
 	for _, item in ipairs({
@@ -78,7 +106,8 @@ end
 -- Гигантская ёлка в центре зала.
 local function buildMainTree(mapRoot)
 	local decorations = MapKit.folderOnce(mapRoot, "Decorations")
-	local tree = MapKit.fir(decorations, "Lobby", Vector3.new(0, 0, -30), 1, 2.6)
+	-- Модель из Blender + игрушки, которые показывают прогресс общего заказа.
+	ChristmasTree.Build(decorations, Vector3.new(0, 0, -30), 1.1)
 
 	-- Подарки под ёлкой.
 	-- Каждый подарок стоит на полу (Y = половина высоты) и не врезается в соседние.
@@ -89,7 +118,7 @@ local function buildMainTree(mapRoot)
 		local spot
 		for _ = 1, 24 do
 			local angle = random:NextNumber(0, math.pi * 2)
-			local radius = random:NextNumber(12, 26)
+			local radius = random:NextNumber(15, 25)
 			local candidate = Vector3.new(math.cos(angle) * radius, 0, -30 + math.sin(angle) * radius)
 			-- Ковровую дорожку не загораживаем: подарок на её краю врезался в ковёр.
 			local free = not (math.abs(candidate.X) < 13 and candidate.Z > -42)
@@ -116,24 +145,6 @@ local function buildMainTree(mapRoot)
 			}, { MapKit.Tags.Decoration })
 		end
 	end
-
-	-- Золотая звезда на макушке — маяк зала. Ставится на вершину ёлки
-	-- (высота ствола случайная), маленькая звезда ёлки заменяется большой.
-	local treeStar = tree:FindFirstChild("Star")
-	local starPosition = treeStar and (treeStar.Position + Vector3.new(0, 1.5, 0)) or Vector3.new(0, 70, -30)
-	if treeStar then
-		treeStar:Destroy()
-	end
-	local star = MapKit.part(decorations, {
-		Name = "GrandStar",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(6, 6, 6),
-		CFrame = CFrame.new(starPosition),
-		Material = Enum.Material.Neon,
-		Color = P.gold,
-		CanCollide = false,
-	}, { MapKit.Tags.Decoration })
-	MapKit.light(star, P.gold, 60, 2.2)
 end
 
 -- Праздничное табло рейсов: список регионов и статус.
@@ -144,20 +155,23 @@ local function buildDepartureBoard(mapRoot)
 		Name = "DepartureBoard",
 		Size = Vector3.new(56, 26, 1.2),
 		CFrame = CFrame.new(0, 30, -LobbyMap.Size.z * 0.42),
-		Material = Enum.Material.Metal,
-		Color = Color3.fromRGB(24, 30, 42),
+		Material = Enum.Material.Fabric,
+		Color = Color3.fromRGB(20, 28, 58),
 	}, { MapKit.Tags.Decoration })
 	board:SetAttribute("BoardType", "Departures")
 
-	-- Опоры табло: без них табло и рама висели в воздухе.
+	-- Опоры табло: резные балясины (или простые стойки без ассетов).
 	for _, side in ipairs({ -1, 1 }) do
-		MapKit.part(decorations, {
-			Name = "BoardPost",
-			Size = Vector3.new(2, 17, 2),
-			CFrame = CFrame.new(side * 26, 8.5, -LobbyMap.Size.z * 0.42 - 1.6),
-			Material = Enum.Material.Metal,
-			Color = P.goldDeep,
-		}, { MapKit.Tags.Decoration })
+		local postPosition = Vector3.new(side * 26, 0, -LobbyMap.Size.z * 0.42 - 1.6)
+		if not FairytaleKit.Place("Post", decorations, CFrame.new(postPosition), { collide = true, name = "BoardPost" }) then
+			MapKit.part(decorations, {
+				Name = "BoardPost",
+				Size = Vector3.new(2, 17, 2),
+				CFrame = CFrame.new(postPosition + Vector3.new(0, 8.5, 0)),
+				Material = Enum.Material.Metal,
+				Color = P.goldDeep,
+			}, { MapKit.Tags.Decoration })
+		end
 	end
 
 	-- Игроки смотрят на табло со стороны зала (+Z), это грань Back.
@@ -167,15 +181,18 @@ local function buildDepartureBoard(mapRoot)
 	label.Name = "BoardText"
 	board:SetAttribute("RegionId", "Lobby")
 
-	-- Рама.
-	MapKit.part(decorations, {
-		Name = "BoardFrame",
-		Size = Vector3.new(60, 30, 0.6),
-		CFrame = CFrame.new(0, 30, -LobbyMap.Size.z * 0.42 - 0.8),
-		Material = Enum.Material.Metal,
-		Color = P.gold,
-		CanCollide = false,
-	}, { MapKit.Tags.Decoration })
+	-- Резная золотая рама с гребнем и звездой.
+	if not FairytaleKit.Place("Frame_Board", decorations,
+		CFrame.new(0, 30, -LobbyMap.Size.z * 0.42) * CFrame.Angles(0, math.pi, 0), { name = "BoardFrame" }) then
+		MapKit.part(decorations, {
+			Name = "BoardFrame",
+			Size = Vector3.new(60, 30, 0.6),
+			CFrame = CFrame.new(0, 30, -LobbyMap.Size.z * 0.42 - 0.8),
+			Material = Enum.Material.Metal,
+			Color = P.gold,
+			CanCollide = false,
+		}, { MapKit.Tags.Decoration })
+	end
 
 	-- Часы обратного отсчёта до праздника.
 	local clock = MapKit.part(decorations, {
@@ -190,12 +207,25 @@ local function buildDepartureBoard(mapRoot)
 	clock:SetAttribute("ClockType", "HolidayCountdown")
 
 	-- Колонна часов: часы стоят на ней, а не парят в воздухе.
+	if not FairytaleKit.Place("Column", decorations, CFrame.new(-44, 0, -LobbyMap.Size.z * 0.42 - 2),
+		{ scale = 25 / 34, collide = true, name = "ClockColumn" }) then
+		MapKit.part(decorations, {
+			Name = "ClockColumn",
+			Size = Vector3.new(3, 25, 3),
+			CFrame = CFrame.new(-44, 12.5, -LobbyMap.Size.z * 0.42 - 2),
+			Material = Enum.Material.Marble,
+			Color = P.marble,
+		}, { MapKit.Tags.Decoration })
+	end
+	-- Золотой обод циферблата.
 	MapKit.part(decorations, {
-		Name = "ClockColumn",
-		Size = Vector3.new(3, 25, 3),
-		CFrame = CFrame.new(-44, 12.5, -LobbyMap.Size.z * 0.42 - 2),
-		Material = Enum.Material.Marble,
-		Color = P.marble,
+		Name = "ClockRim",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1, 20.4, 20.4),
+		CFrame = CFrame.new(-44, 34, -LobbyMap.Size.z * 0.42 - 0.4) * CFrame.Angles(0, math.rad(-90), 0),
+		Material = Enum.Material.Metal,
+		Color = P.gold,
+		CanCollide = false,
 	}, { MapKit.Tags.Decoration })
 	local clockGui, clockLabel = MapKit.surfaceLabel(clock, Enum.NormalId.Right, "00:00", P.cream)
 	clockGui.Name = "ClockGui"
@@ -217,15 +247,20 @@ local function buildWorldMapBoard(mapRoot)
 		Color = P.woodDark,
 	}, { MapKit.Tags.Decoration })
 
+	local framed = FairytaleKit.Place("Frame_Map", decorations,
+		CFrame.new(64, 28, -LobbyMap.Size.z * 0.42) * CFrame.Angles(0, math.pi, 0), { name = "MapFrame" })
 	for _, side in ipairs({ -1, 1 }) do
-		MapKit.part(decorations, {
-			Name = "MapFrame",
-			Size = Vector3.new(1.2, 45, 1.4),
-			CFrame = CFrame.new(64 + side * 23.5, 17.5 + 5, -LobbyMap.Size.z * 0.42),
-			Material = Enum.Material.Metal,
-			Color = P.gold,
-			CanCollide = false,
-		}, { MapKit.Tags.Decoration })
+		local postPosition = Vector3.new(64 + side * 20, 0, -LobbyMap.Size.z * 0.42 - 1.4)
+		if not (framed and FairytaleKit.Place("Post", decorations, CFrame.new(postPosition), { collide = true, name = "MapPost" })) then
+			MapKit.part(decorations, {
+				Name = "MapFrame",
+				Size = Vector3.new(1.2, 45, 1.4),
+				CFrame = CFrame.new(64 + side * 23.5, 17.5 + 5, -LobbyMap.Size.z * 0.42),
+				Material = Enum.Material.Metal,
+				Color = P.gold,
+				CanCollide = false,
+			}, { MapKit.Tags.Decoration })
+		end
 	end
 
 	local gui, label = MapKit.surfaceLabel(board, Enum.NormalId.Back,
@@ -244,13 +279,36 @@ local function buildDisplayCases(mapRoot)
 		local x = -66 + (index - 1) * 44
 		local z = LobbyMap.Size.z * 0.34
 
+		-- Резной шкафчик-основание с золотой каймой.
+		MapKit.part(decorations, {
+			Name = "CaseCabinet",
+			Size = Vector3.new(16.6, 4, 8.6),
+			CFrame = CFrame.new(x, 2, z),
+			Material = Enum.Material.WoodPlanks,
+			Color = P.woodDark,
+		}, { MapKit.Tags.Decoration })
+		MapKit.part(decorations, {
+			Name = "CaseTrim",
+			Size = Vector3.new(17, 0.5, 9),
+			CFrame = CFrame.new(x, 4.1, z),
+			Material = Enum.Material.Metal,
+			Color = P.gold,
+			CanCollide = false,
+		}, { MapKit.Tags.Decoration })
 		MapKit.part(decorations, {
 			Name = "DisplayCase" .. index,
-			Size = Vector3.new(16, 14, 8),
-			CFrame = CFrame.new(x, 7, z),
+			Size = Vector3.new(16, 9, 8),
+			CFrame = CFrame.new(x, 8.85, z),
 			Material = Enum.Material.Glass,
 			Color = P.ice,
-			Transparency = 0.35,
+			Transparency = 0.6,
+		}, { MapKit.Tags.Decoration })
+		MapKit.part(decorations, {
+			Name = "CaseRoof",
+			Size = Vector3.new(17, 0.8, 9),
+			CFrame = CFrame.new(x, 13.7, z),
+			Material = Enum.Material.Metal,
+			Color = P.gold,
 		}, { MapKit.Tags.Decoration })
 
 		MapKit.part(decorations, {
@@ -262,17 +320,22 @@ local function buildDisplayCases(mapRoot)
 			CanCollide = false,
 		}, { MapKit.Tags.Decoration })
 
-		-- Образцы: три цветных «конфеты» на витрине.
+		-- Образцы: леденцовая трость в центре, по бокам — конфеты в фольге.
 		for sweetIndex = 1, 3 do
-			MapKit.part(decorations, {
-				Name = "Sample",
-				Shape = Enum.PartType.Ball,
-				Size = Vector3.new(2.4, 2.4, 2.4),
-				CFrame = CFrame.new(x - 4 + (sweetIndex - 1) * 4, 4.2, z),
-				Material = Enum.Material.SmoothPlastic,
-				Color = sweetIndex % 2 == 0 and P.ruby or P.gold,
-				CanCollide = false,
-			}, { MapKit.Tags.Decoration })
+			local spot = Vector3.new(x - 4.5 + (sweetIndex - 1) * 4.5, 4.35, z)
+			local cane = sweetIndex == 2
+				and FairytaleKit.Place("CandyCane", decorations, CFrame.new(spot), { scale = 0.7, name = "Sample" })
+			if not cane then
+				MapKit.part(decorations, {
+					Name = "Sample",
+					Shape = Enum.PartType.Ball,
+					Size = Vector3.new(2.4, 2.4, 2.4),
+					CFrame = CFrame.new(spot + Vector3.new(0, 1.2, 0)),
+					Material = Enum.Material.Foil,
+					Color = sweetIndex % 2 == 0 and P.ruby or P.gold,
+					CanCollide = false,
+				}, { MapKit.Tags.Decoration })
+			end
 		end
 	end
 end
@@ -285,8 +348,8 @@ local function buildInfoCounter(mapRoot)
 		Name = "InfoCounter",
 		Size = Vector3.new(30, 5, 6),
 		CFrame = CFrame.new(0, 2.5, LobbyMap.Size.z * 0.3),
-		Material = Enum.Material.Marble,
-		Color = P.marble,
+		Material = Enum.Material.WoodPlanks,
+		Color = P.woodDark,
 	}, { MapKit.Tags.Decoration })
 	counter:SetAttribute("CounterType", "PlayerInfo")
 
@@ -304,10 +367,11 @@ local function buildInfoCounter(mapRoot)
 		Name = "GoldSign",
 		Size = Vector3.new(24, 6, 0.6),
 		CFrame = CFrame.new(0, 14, LobbyMap.Size.z * 0.3),
-		Material = Enum.Material.Metal,
-		Color = P.gold,
+		Material = Enum.Material.Fabric,
+		Color = P.ruby,
 		CanCollide = false,
 	}, { MapKit.Tags.Decoration })
+	FairytaleKit.Place("Frame_Sign", decorations, CFrame.new(0, 14, LobbyMap.Size.z * 0.3), { name = "SignFrame" })
 	-- Стойки вывески: держат её над стойкой.
 	for _, side in ipairs({ -1, 1 }) do
 		MapKit.part(decorations, {
@@ -320,11 +384,11 @@ local function buildInfoCounter(mapRoot)
 		}, { MapKit.Tags.Decoration })
 	end
 
-	local gui, label = MapKit.surfaceLabel(sign, Enum.NormalId.Front, "ВАШ БИЛЕТ В ИМПЕРИЮ", P.woodDark)
+	local gui, label = MapKit.surfaceLabel(sign, Enum.NormalId.Front, "ВАШ БИЛЕТ В ИМПЕРИЮ", P.warm)
 	gui.Name = "SignGui"
 	label.Name = "SignText"
 	-- Вывеска стоит посреди зала: надпись видна с обеих сторон.
-	local backGui = MapKit.surfaceLabel(sign, Enum.NormalId.Back, "ВАШ БИЛЕТ В ИМПЕРИЮ", P.woodDark)
+	local backGui = MapKit.surfaceLabel(sign, Enum.NormalId.Back, "ВАШ БИЛЕТ В ИМПЕРИЮ", P.warm)
 	backGui.Name = "SignGuiBack"
 
 	return counter
@@ -365,13 +429,279 @@ local function buildStations(mapRoot, definition)
 	return portals
 end
 
+-- Высота купола над точкой на расстоянии r от центра (повторяет ребро из Blender).
+local function domeHeight(r)
+	local s = math.clamp((110 - r) / 98, 0, 1)
+	local c = math.sqrt(1 - s * s)
+	return 40 + 38 * (1 - c) ^ 0.8
+end
+
+-- Стены, окна, колонны, купол, люстры, фонари и скамейки: убранство вокзала.
+local function buildInterior(mapRoot)
+	local interior = MapKit.folderOnce(mapRoot, "Interior")
+	local halfX, halfZ = LobbyMap.Size.x / 2, LobbyMap.Size.z / 2
+	local WALL_H, WAINSCOT_H = 40, 8
+	local royal = Color3.fromRGB(38, 54, 104)
+
+	-- Стены: деревянные панели внизу, королевская синяя штукатурка выше,
+	-- золотые пояса и мраморный карниз.
+	local walls = {
+		{ Vector3.new(0, 0, -halfZ - 1), Vector3.new(LobbyMap.Size.x + 4, 0, 2) },
+		{ Vector3.new(0, 0, halfZ + 1), Vector3.new(LobbyMap.Size.x + 4, 0, 2) },
+		{ Vector3.new(-halfX - 1, 0, 0), Vector3.new(2, 0, LobbyMap.Size.z) },
+		{ Vector3.new(halfX + 1, 0, 0), Vector3.new(2, 0, LobbyMap.Size.z) },
+	}
+	for _, wall in ipairs(walls) do
+		local center, size = wall[1], wall[2]
+		MapKit.part(interior, {
+			Name = "Wainscot",
+			Size = Vector3.new(size.X, WAINSCOT_H, size.Z),
+			CFrame = CFrame.new(center + Vector3.new(0, WAINSCOT_H / 2, 0)),
+			Material = Enum.Material.WoodPlanks,
+			Color = P.woodDark,
+		}, { MapKit.Tags.Decoration })
+		MapKit.part(interior, {
+			Name = "Wall",
+			Size = Vector3.new(size.X, WALL_H - WAINSCOT_H, size.Z),
+			CFrame = CFrame.new(center + Vector3.new(0, WAINSCOT_H + (WALL_H - WAINSCOT_H) / 2, 0)),
+			Material = Enum.Material.Plaster,
+			Color = royal,
+		}, { MapKit.Tags.Decoration })
+		for _, rail in ipairs({ { WAINSCOT_H, 0.8, P.gold }, { WALL_H - 0.6, 1.6, P.marble } }) do
+			MapKit.part(interior, {
+				Name = "WallRail",
+				Size = Vector3.new(size.X + (size.X > 2 and 0 or 1.6), rail[2], size.Z + (size.Z > 2 and 0 or 1.6)),
+				CFrame = CFrame.new(center + Vector3.new(0, rail[1], 0)),
+				Material = rail[3] == P.gold and Enum.Material.Metal or Enum.Material.Marble,
+				Color = rail[3],
+				CanCollide = false,
+			}, { MapKit.Tags.Decoration })
+		end
+	end
+
+	-- Окна: «лунный» свет снаружи. Боковые стены — между станциями,
+	-- передняя стена — по обе стороны от парадной арки.
+	local windowSpots = {}
+	for _, z in ipairs({ -88, -44, 0, 44, 88 }) do
+		table.insert(windowSpots, { Vector3.new(-halfX, 0, z), -math.pi / 2 })
+		table.insert(windowSpots, { Vector3.new(halfX, 0, z), math.pi / 2 })
+	end
+	for _, x in ipairs({ -90, -60, -30, 30, 60, 90 }) do
+		table.insert(windowSpots, { Vector3.new(x, 0, halfZ), 0 })
+	end
+	for _, spot in ipairs(windowSpots) do
+		-- Окно смотрит «лицом» (-Z) в зал.
+		local cf = CFrame.new(spot[1] + Vector3.new(0, WAINSCOT_H + 1.2, 0)) * CFrame.Angles(0, spot[2], 0)
+		local window = FairytaleKit.Place("Window", interior, cf * CFrame.new(0, 0, -0.2), {
+			scale = 1.3,
+			looks = FairytaleKit.Themes.Glow,
+		})
+		if window then
+			-- Стекло меша одностороннее: вместо него за рамой светятся
+			-- прямоугольник и полукруг арки (видны с любой стороны).
+			local glass = window:FindFirstChild("Window_Glass")
+			if glass then
+				glass.Transparency = 1
+			end
+			local moon = Color3.fromRGB(120, 160, 236)
+			local s = 1.3
+			local pane = MapKit.part(interior, {
+				Name = "WindowPane",
+				Size = Vector3.new(10 * s, 13 * s, 0.2),
+				CFrame = cf * CFrame.new(0, 6.5 * s, -0.05),
+				Material = Enum.Material.Neon,
+				Color = moon,
+				Transparency = 0.25,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			}, { MapKit.Tags.Decoration })
+			MapKit.part(interior, {
+				Name = "WindowPaneTop",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.2, 10 * s, 10 * s),
+				CFrame = cf * CFrame.new(0, 13 * s, -0.05) * CFrame.Angles(0, math.rad(90), 0),
+				Material = Enum.Material.Neon,
+				Color = moon,
+				Transparency = 0.25,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+			}, { MapKit.Tags.Decoration })
+			MapKit.light(pane, moon, 18, 0.5)
+		end
+	end
+
+	-- Парадный вход: большая арка с тёмными дверями на передней стене.
+	local entrance = CFrame.new(0, 0, halfZ - 1.2) * CFrame.Angles(0, math.pi, 0)
+	if FairytaleKit.Place("Arch", interior, entrance, { scale = 1.2, collide = true, name = "EntranceArch" }) then
+		for _, side in ipairs({ -1, 1 }) do
+			MapKit.part(interior, {
+				Name = "EntranceDoor",
+				Size = Vector3.new(11.6, 21.6, 0.8),
+				CFrame = CFrame.new(side * 6, 10.8, halfZ - 0.2),
+				Material = Enum.Material.WoodPlanks,
+				Color = P.woodDark,
+			}, { MapKit.Tags.Decoration })
+			MapKit.part(interior, {
+				Name = "DoorHandle",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * 1.1,
+				CFrame = CFrame.new(side * 1.4, 10, halfZ - 0.8),
+				Material = Enum.Material.Metal,
+				Color = P.gold,
+				CanCollide = false,
+			}, { MapKit.Tags.Decoration })
+		end
+		FairytaleKit.Place("Wreath", interior, CFrame.new(0, 24, halfZ - 1.6) * CFrame.Angles(0, math.pi, 0), { scale = 1.4 })
+	end
+
+	-- Колонны с венками: углы, передняя стена между окнами, задняя стена по краям.
+	local columnSpots = {
+		Vector3.new(-halfX + 4, 0, -halfZ + 4), Vector3.new(halfX - 4, 0, -halfZ + 4),
+		Vector3.new(-halfX + 4, 0, halfZ - 4), Vector3.new(halfX - 4, 0, halfZ - 4),
+		Vector3.new(-100, 0, -halfZ + 3.5), Vector3.new(100, 0, -halfZ + 3.5),
+	}
+	for _, x in ipairs({ -105, -75, -45, 45, 75, 105 }) do
+		table.insert(columnSpots, Vector3.new(x, 0, halfZ - 3.5))
+	end
+	local frontColumns = {}
+	for _, spot in ipairs(columnSpots) do
+		if FairytaleKit.Place("Column", interior, CFrame.new(spot), { scale = WALL_H / 34, collide = true }) then
+			-- Венок на «лицевой» стороне колонны (к центру зала).
+			local inward = Vector3.new(-spot.X, 0, -spot.Z).Unit
+			local wreathAt = spot + inward * 3.4 + Vector3.new(0, 22, 0)
+			FairytaleKit.Place("Wreath", interior, CFrame.lookAt(wreathAt, wreathAt + inward), { scale = 0.9 })
+			if math.abs(spot.Z - (halfZ - 3.5)) < 0.1 then
+				table.insert(frontColumns, spot)
+			end
+		end
+	end
+	-- Гирлянды-провисы между колоннами передней стены.
+	table.sort(frontColumns, function(a, b)
+		return a.X < b.X
+	end)
+	for index = 1, #frontColumns - 1 do
+		local a, b = frontColumns[index], frontColumns[index + 1]
+		-- Над парадной аркой гирлянду не тянем.
+		if (b - a).Magnitude > 40 then
+			continue
+		end
+		FairytaleKit.Swag(interior, a + Vector3.new(0, 33, -3), b + Vector3.new(0, 33, -3), {
+			count = 14,
+			sag = 4,
+			indexOffset = index * 20,
+		})
+	end
+
+	-- Стеклянный купол: 16 мраморных рёбер с золотыми шарами и корона наверху.
+	local dome = MapKit.folderOnce(interior, "Dome")
+	for index = 0, 15 do
+		FairytaleKit.Place("DomeRib", dome, CFrame.Angles(0, index / 16 * math.pi * 2, 0), {
+			looks = { Iron = FairytaleKit.Looks.Marble },
+		})
+	end
+	FairytaleKit.Place("DomeCrown", dome, CFrame.identity)
+
+	-- Опорное кольцо купола (r = 110) и балки от каждого ребра до стены:
+	-- в зале 240×200, поэтому у боковых стен ребро иначе обрывалось бы в воздухе.
+	local RING_R, RING_Y = 110, 39.4
+	if dome:FindFirstChild("DomeCrown") then
+		local segments = 48
+		for index = 0, segments - 1 do
+			local a0 = index / segments * math.pi * 2
+			local a1 = (index + 1) / segments * math.pi * 2
+			local p0 = Vector3.new(math.cos(a0) * RING_R, RING_Y, math.sin(a0) * RING_R)
+			local p1 = Vector3.new(math.cos(a1) * RING_R, RING_Y, math.sin(a1) * RING_R)
+			MapKit.part(dome, {
+				Name = "DomeRing",
+				Size = Vector3.new(2, 1.6, (p1 - p0).Magnitude + 0.2),
+				CFrame = CFrame.lookAt((p0 + p1) / 2, p1),
+				Material = Enum.Material.Marble,
+				Color = P.marble,
+				CanCollide = false,
+				CanQuery = false,
+			}, { MapKit.Tags.Decoration })
+		end
+		for index = 0, 15 do
+			local angle = index / 16 * math.pi * 2
+			local direction = Vector3.new(-math.sin(angle), 0, -math.cos(angle))
+			local toWall = math.min(
+				math.abs(direction.X) > 1e-3 and halfX / math.abs(direction.X) or math.huge,
+				math.abs(direction.Z) > 1e-3 and halfZ / math.abs(direction.Z) or math.huge
+			)
+			if toWall > RING_R + 0.5 then
+				local from = direction * RING_R + Vector3.new(0, RING_Y, 0)
+				local to = direction * (toWall + 0.5) + Vector3.new(0, RING_Y, 0)
+				MapKit.part(dome, {
+					Name = "DomeBeam",
+					Size = Vector3.new(1.6, 1.6, (to - from).Magnitude),
+					CFrame = CFrame.lookAt((from + to) / 2, to),
+					Material = Enum.Material.Marble,
+					Color = P.marble,
+					CanCollide = false,
+					CanQuery = false,
+				}, { MapKit.Tags.Decoration })
+			end
+		end
+	end
+
+	-- Люстры со свечами на золотых цепях.
+	for _, spot in ipairs({
+		Vector3.new(-56, 0, -34), Vector3.new(56, 0, -34),
+		Vector3.new(-56, 0, 40), Vector3.new(56, 0, 40),
+	}) do
+		local scale = 1.7
+		local bottom = 25
+		if FairytaleKit.Chandelier(interior, spot + Vector3.new(0, bottom, 0), { scale = scale, range = 40 }) then
+			local chainBottom = bottom + 6.5 * scale
+			local chainTop = domeHeight(Vector3.new(spot.X, 0, spot.Z).Magnitude)
+			MapKit.part(interior, {
+				Name = "ChandelierChain",
+				Size = Vector3.new(0.4, chainTop - chainBottom, 0.4),
+				CFrame = CFrame.new(spot.X, (chainTop + chainBottom) / 2, spot.Z),
+				Material = Enum.Material.Metal,
+				Color = P.gold,
+				CanCollide = false,
+				CanQuery = false,
+			}, { MapKit.Tags.Decoration })
+		end
+	end
+
+	-- Фонари вдоль ковровой дорожки и скамейки по сторонам.
+	for _, z in ipairs({ 8, 30, 50, 84 }) do
+		for _, side in ipairs({ -1, 1 }) do
+			FairytaleKit.Lamp(interior, Vector3.new(side * 13.5, 0, z))
+		end
+	end
+	for _, z in ipairs({ 4, 36 }) do
+		for _, side in ipairs({ -1, 1 }) do
+			-- Скамейка смотрит на дорожку.
+			FairytaleKit.Place("Bench", interior,
+				CFrame.new(side * 22, 0, z) * CFrame.Angles(0, side * math.pi / 2, 0), { collide = true })
+		end
+	end
+
+	-- Огромные леденцовые трости у входа и у ёлки.
+	for _, item in ipairs({
+		{ Vector3.new(-14, 0, halfZ - 8), 0 },
+		{ Vector3.new(14, 0, halfZ - 8), math.pi },
+		{ Vector3.new(-34, 0, -12), math.pi * 0.25 },
+		{ Vector3.new(34, 0, -12), math.pi * 0.75 },
+	}) do
+		FairytaleKit.Place("CandyCane", interior, CFrame.new(item[1]) * CFrame.Angles(0, item[2], 0),
+			{ scale = 1.6, collide = true })
+	end
+end
+
 -- Свет и атмосфера вокзала.
 local function configureLighting(definition)
 	local Lighting = game:GetService("Lighting")
-	Lighting.ClockTime = 18.2
-	Lighting.Brightness = 2.4
-	Lighting.Ambient = Color3.fromRGB(96, 84, 76)
-	Lighting.OutdoorAmbient = Color3.fromRGB(126, 118, 110)
+	-- Ночь: сквозь стеклянный купол видны звёзды, зал освещают люстры и фонари.
+	Lighting.ClockTime = 21
+	Lighting.Brightness = 1.4
+	Lighting.Ambient = Color3.fromRGB(112, 98, 104)
+	Lighting.OutdoorAmbient = Color3.fromRGB(104, 104, 136)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 224, 182)
 	Lighting.EnvironmentDiffuseScale = 0.5
 	Lighting.EnvironmentSpecularScale = 0.7
@@ -386,12 +716,12 @@ local function configureLighting(definition)
 	end
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Name = "WorldAtmosphere"
-	atmosphere.Density = 0.18
+	atmosphere.Density = 0.22
 	atmosphere.Offset = 0.1
-	atmosphere.Color = Color3.fromRGB(232, 220, 208)
-	atmosphere.Decay = Color3.fromRGB(120, 96, 92)
-	atmosphere.Glare = 0.2
-	atmosphere.Haze = 0.8
+	atmosphere.Color = Color3.fromRGB(96, 104, 150)
+	atmosphere.Decay = Color3.fromRGB(60, 52, 86)
+	atmosphere.Glare = 0
+	atmosphere.Haze = 0.3
 	atmosphere.Parent = Lighting
 
 	local existingBloom = Lighting:FindFirstChild("WorldBloom")
@@ -423,6 +753,7 @@ function LobbyMap.Build(mapRoot, regionId)
 	configureLighting(definition)
 
 	buildHall(mapRoot, definition)
+	buildInterior(mapRoot)
 	buildMainTree(mapRoot)
 	buildDepartureBoard(mapRoot)
 	buildWorldMapBoard(mapRoot)

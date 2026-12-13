@@ -15,6 +15,12 @@
       }
     },
 
+    "ServerStorage": {
+      "Assets": {
+        "$path": "assets"
+      }
+    },
+
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "WorldClient": {

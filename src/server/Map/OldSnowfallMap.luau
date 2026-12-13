@@ -20,6 +20,8 @@
 
 local MapKit = require(script.Parent.MapKit)
 local MapStructures = require(script.Parent.MapStructures)
+local FairytaleKit = require(script.Parent.FairytaleKit)
+local ChristmasTree = require(script.Parent.ChristmasTree)
 local RegionConfig = require(game.ReplicatedStorage.Shared.Config.RegionConfig)
 
 local OldSnowfallMap = {}
@@ -120,6 +122,8 @@ local function buildBuildings(mapRoot, definition)
 			color = index % 3 == 0 and P.wood or P.woodOld,
 			litWindows = index % 2 == 0 and 3 or 2,
 			smoke = index <= 5,
+			-- Дома северного ряда смотрят дверью на главную улицу (на юг).
+			yaw = position.Z > 40 and math.pi or 0,
 		})
 	end
 
@@ -157,7 +161,14 @@ local function buildMarket(mapRoot, definition)
 		}, { MapKit.Tags.Decoration })
 	end
 
-	-- Фонарный столб над рынком.
+	-- Фонарный столб над рынком: кованый фонарь из набора или простой столб.
+	if FairytaleKit.Lamp(market, Vector3.new(-10, 0, -6)) then
+		-- Леденцовые трости у входа на рынок.
+		for _, item in ipairs({ { Vector3.new(-48, 0, -6), 0 }, { Vector3.new(2, 0, -6), math.pi } }) do
+			FairytaleKit.Place("CandyCane", market, CFrame.new(item[1]) * CFrame.Angles(0, item[2], 0), { collide = true })
+		end
+		return market
+	end
 	local lamp = MapKit.part(market, {
 		Name = "MarketLamp",
 		Size = Vector3.new(0.8, 10, 0.8),
@@ -179,6 +190,39 @@ local function buildMarket(mapRoot, definition)
 
 	return market
 end
+-- Сказочное убранство улицы: кованые фонари с гирляндами-провисами,
+-- скамейки и маленькая нарядная ёлка, которую жители украшают сами.
+local function decorateTown(mapRoot)
+	if not FairytaleKit.IsAvailable() then
+		return
+	end
+	local decor = MapKit.folderOnce(mapRoot, "Decorations")
+
+	-- Фонари по южному краю главной улицы (улица: z = 7..33).
+	local lampXs = { -110, -80, -20, 20, 80, 110 }
+	local previous
+	for index, x in ipairs(lampXs) do
+		FairytaleKit.Lamp(decor, Vector3.new(x, 0, 5), { scale = 0.85, range = 26 })
+		local top = Vector3.new(x, 11.4, 5)
+		-- Гирлянда между соседними фонарями, кроме разрыва над переулком.
+		if previous and (top - previous).Magnitude < 70 then
+			FairytaleKit.Swag(decor, previous, top, { count = 16, sag = 2.5, bulbSize = 0.6, indexOffset = index * 20 })
+		end
+		previous = top
+	end
+	for _, x in ipairs({ -110, 110 }) do
+		FairytaleKit.Lamp(decor, Vector3.new(x, 0, 36), { scale = 0.85, range = 26 })
+	end
+
+	-- Скамейки у зоны первых шагов: смотрят на улицу.
+	for _, x in ipairs({ -14, 14 }) do
+		FairytaleKit.Place("Bench", decor, CFrame.new(x, 0, 44), { collide = true })
+	end
+
+	-- Маленькая ёлка района: те же игрушки и гирлянда, что у главной.
+	ChristmasTree.Build(decor, Vector3.new(100, 0, -12), 0.3)
+end
+
 -- Производственный уголок: печь, стол упаковки, штабель сырья.
 local function buildProduction(mapRoot, definition)
 	local production = MapKit.folderOnce(mapRoot, "Production")
@@ -367,6 +411,7 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 	buildStorage(mapRoot, definition)
 	buildTravelStation(mapRoot, definition)
 	buildFutureZones(mapRoot, definition)
+	decorateTown(mapRoot)
 	buildSnowfall(mapRoot)
 
 	-- Ёлки: небольшие, по краям. Большого дерева нет — район бедный.
@@ -390,7 +435,7 @@ function OldSnowfallMap.Build(mapRoot, regionId)
 			end
 		end
 		if position then
-			MapKit.fir(decorations, regionId, position, index, 0.7)
+			ChristmasTree.Plain(decorations, regionId, position, index, 0.7)
 		end
 	end
 

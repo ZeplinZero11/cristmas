@@ -6,6 +6,8 @@
 
 -- Модуль лежит рядом с этим LocalScript: StarterPlayerScripts.WorldClient.WorldClientModule
 local WorldClient = require(script.WorldClientModule)
+local GarlandAnimator = require(script.GarlandAnimator)
 
 WorldClient.Start()
+GarlandAnimator.Start()
 

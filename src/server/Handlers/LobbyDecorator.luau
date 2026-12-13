@@ -8,6 +8,7 @@
 local CollectionService = game:GetService("CollectionService")
 
 local RegionConfig = require(game.ReplicatedStorage.Shared.Config.RegionConfig)
+local ChristmasTree = require(script.Parent.Parent.Map.ChristmasTree)
 
 local LobbyDecorator = {}
 
@@ -102,7 +103,15 @@ function LobbyDecorator.UpdateStations(regions)
 	end
 end
 
+-- Главная ёлка наряжается по мере выполнения общего заказа сервера.
+function LobbyDecorator.UpdateTree(eventState)
+	local goal = eventState and tonumber(eventState.Goal) or 0
+	local progress = eventState and tonumber(eventState.Progress) or 0
+	ChristmasTree.SetProgress(goal > 0 and progress / goal or 0)
+end
+
 function LobbyDecorator.Refresh(regions, eventState)
+	LobbyDecorator.UpdateTree(eventState)
 	LobbyDecorator.UpdateBoard(regions)
 	LobbyDecorator.UpdateClock(eventState)
 	LobbyDecorator.UpdateStations(regions)

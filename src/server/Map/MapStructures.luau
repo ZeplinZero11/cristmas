@@ -9,6 +9,7 @@
 ]]
 
 local MapKit = require(script.Parent.MapKit)
+local FairytaleKit = require(script.Parent.FairytaleKit)
 
 local MapStructures = {}
 
@@ -42,7 +43,8 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 	local tilt = random:NextNumber(-1.5, 1.5)
 	-- Все детали фасада ставятся в системе координат повёрнутого корпуса:
 	-- раньше окна, дверь и гирлянда не учитывали поворот и висели у стены.
-	local frame = CFrame.new(position) * CFrame.Angles(0, math.rad(tilt), 0)
+	-- options.yaw разворачивает дом фасадом (дверью, +Z) к нужной стороне.
+	local frame = CFrame.new(position) * CFrame.Angles(0, math.rad(tilt) + (options.yaw or 0), 0)
 
 	MapKit.part(model, {
 		Name = "Body",
@@ -107,15 +109,27 @@ function MapStructures.woodenHouse(parent, regionId, position, index, options)
 		CanCollide = false,
 	})
 
-	MapKit.part(model, {
-		Name = "Wreath",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.6, 3.4, 3.4),
-		CFrame = frame * CFrame.new(0, 8.6, depth / 2 + 0.8) * CFrame.Angles(0, math.rad(90), 0),
-		Material = Enum.Material.Grass,
-		Color = P.fir,
-		CanCollide = false,
-	})
+	-- Венок с бантом из набора (или простой зелёный диск без ассетов)
+	-- и кованый фонарик у двери.
+	local wreath = FairytaleKit.Place("Wreath", model,
+		frame * CFrame.new(0, 6.4, depth / 2 + 0.7) * CFrame.Angles(0, math.pi, 0), { scale = 0.6 })
+	if wreath then
+		FairytaleKit.Lamp(model, (frame * CFrame.new(4, 0, depth / 2 + 2.2)).Position, {
+			scale = 0.55,
+			rotation = CFrame.Angles(0, math.rad(tilt) + (options.yaw or 0), 0),
+			range = 14,
+		})
+	else
+		MapKit.part(model, {
+			Name = "Wreath",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.6, 3.4, 3.4),
+			CFrame = frame * CFrame.new(0, 8.6, depth / 2 + 0.8) * CFrame.Angles(0, math.rad(90), 0),
+			Material = Enum.Material.Grass,
+			Color = P.fir,
+			CanCollide = false,
+		})
+	end
 
 	-- Провисшая гирлянда над входом: 6 лампочек с разной высотой.
 	for bulbIndex = 1, 6 do
@@ -280,8 +294,66 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 	local fieldZ = 5
 	local fieldBottom = top + 0.1
 	local fieldHeight = 14
+	local fieldWidth = 16
+	local labelHeight = 24
 
-	if stationType == "IceArch" then
+	-- Золотой обод подиума.
+	MapKit.part(model, {
+		Name = "PlatformRim",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.6, PLATFORM_RADIUS * 2 + 1.2, PLATFORM_RADIUS * 2 + 1.2),
+		CFrame = at(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Material = Enum.Material.Metal,
+		Color = P.gold,
+	})
+
+	local kitStation = (stationType == "IceArch" or stationType == "SleighStation") and FairytaleKit.IsAvailable()
+
+	if kitStation then
+		-- Сказочная станция из Blender: арка с колоннами, резные сани, фонари.
+		local isIce = stationType == "IceArch"
+		FairytaleKit.Place("Arch", model, at(0, top, fieldZ), {
+			collide = true,
+			looks = isIce and FairytaleKit.Themes.Ice or nil,
+			name = isIce and "IceArch" or "StationArch",
+		})
+		FairytaleKit.Place("Sleigh", model, at(0, top, -7.5), {
+			looks = isIce and {
+				Gold = FairytaleKit.Themes.Silver.Gold,
+				Ruby = { material = Enum.Material.SmoothPlastic, color = Color3.fromRGB(46, 92, 168) },
+				Velvet = { material = Enum.Material.Fabric, color = Color3.fromRGB(226, 236, 250) },
+			} or nil,
+		})
+		-- Простой невидимый корпус саней для столкновений.
+		MapKit.part(model, {
+			Name = "SleighCollider",
+			Size = Vector3.new(7.4, 4.5, 13),
+			CFrame = at(0, top + 2.25, -8),
+			Transparency = 1,
+			Material = Enum.Material.SmoothPlastic,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			FairytaleKit.Lamp(model, at(side * 13, top, -5).Position, {
+				scale = 0.8,
+				color = accent,
+				range = 16,
+			})
+		end
+		local bell = MapKit.part(model, {
+			Name = "Bell",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(2.2, 2.6, 2.2),
+			CFrame = at(0, top + 24, fieldZ - 0.4),
+			Material = Enum.Material.Metal,
+			Color = accent,
+			CanCollide = false,
+		})
+		bell:SetAttribute("Bell", true)
+		MapKit.light(bell, accent, 20, 1.1)
+		fieldHeight = 17.8
+		fieldWidth = 19.4
+		labelHeight = 38
+	elseif stationType == "IceArch" then
 		-- Ледяная арка: две ледяные стойки и перекладина.
 		for _, side in ipairs({ -1, 1 }) do
 			MapKit.part(model, {
@@ -404,7 +476,7 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 	-- Полотно портала: светящийся прямоугольник, статус меняет сервер.
 	local field = MapKit.part(model, {
 		Name = "PortalField",
-		Size = Vector3.new(16, fieldHeight, 0.6),
+		Size = Vector3.new(fieldWidth, fieldHeight, 0.6),
 		CFrame = at(0, fieldBottom + fieldHeight / 2, fieldZ),
 		Material = Enum.Material.ForceField,
 		Color = accent,
@@ -444,7 +516,7 @@ function MapStructures.travelStation(parent, regionId, position, stationName, st
 	snow.Parent = field
 	MapKit.light(field, accent, 26, 1.3)
 
-	MapKit.billboard(model, (definition and definition.DisplayName) or "Станция перехода", P.cream, Vector3.new(0, 24, 0))
+	MapKit.billboard(model, (definition and definition.DisplayName) or "Станция перехода", P.cream, Vector3.new(0, labelHeight, 0))
 
 	return model
 end
