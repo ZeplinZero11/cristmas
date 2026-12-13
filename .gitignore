@@ -6,4 +6,8 @@
 /*.rbxl.lock
 
 sourcemap.json
-.rokit/
+.rokit/# Local builds
+/build/
+
+# Python cache
+__pycache__/
